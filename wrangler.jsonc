@@ -1,0 +1,27 @@
+{
+	// Tells your editor which settings are allowed here (autocomplete + red squiggles).
+	"$schema": "./node_modules/wrangler/config-schema.json",
+
+	// The Worker's name on Cloudflare. It becomes part of the URL:
+	// https://money-tracker-bot.<your-subdomain>.workers.dev
+	"name": "money-tracker-bot",
+
+	// The file Cloudflare runs when a request arrives.
+	"main": "src/index.ts",
+
+	// Freezes how the Workers runtime behaves, so a future Cloudflare update
+	// can't change our bot's behavior by surprise. Set to the day we created the project.
+	"compatibility_date": "2026-12-25",
+
+	// Names of the secrets the Worker needs (only names, never values).
+	// `wrangler types` turns this into `env.BOT_TOKEN: string`, and `wrangler dev`
+	// warns us if .dev.vars is missing it. The value lives in .dev.vars / Cloudflare.
+	"secrets": {
+		"required": ["BOT_TOKEN"]
+	},
+
+	// Keep logs from the live Worker so we can debug it in the Cloudflare dashboard.
+	"observability": {
+		"enabled": true
+	}
+}

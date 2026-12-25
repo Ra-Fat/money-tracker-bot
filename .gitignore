@@ -1,0 +1,14 @@
+# Installed libraries (re-created by `npm install`)
+node_modules/
+
+# Wrangler's local cache and local database files
+.wrangler/
+
+# Secrets for local development (bot token). NEVER commit these.
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+
+# Logs
+*.log
