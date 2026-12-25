@@ -13,11 +13,18 @@
 	// can't change our bot's behavior by surprise. Set to the day we created the project.
 	"compatibility_date": "2026-12-25",
 
+	// Turn on the public https://money-tracker-bot.<subdomain>.workers.dev URL.
+	// Telegram sends updates there, so it must stay on.
+	"workers_dev": true,
+
+	// Don't create extra public preview URLs for each uploaded version.
+	"preview_urls": false,
+
 	// Names of the secrets the Worker needs (only names, never values).
 	// `wrangler types` turns this into `env.BOT_TOKEN: string`, and `wrangler dev`
 	// warns us if .dev.vars is missing it. The value lives in .dev.vars / Cloudflare.
 	"secrets": {
-		"required": ["BOT_TOKEN"]
+		"required": ["BOT_TOKEN", "OWNER_ID", "WEBHOOK_SECRET"]
 	},
 
 	// Keep logs from the live Worker so we can debug it in the Cloudflare dashboard.
