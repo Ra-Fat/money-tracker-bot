@@ -78,13 +78,21 @@ export function formatErrors(errors: string[]): string {
 	return `${list}\n\nNothing was saved. Fix the lines and send the whole message again.`;
 }
 
-// The reply to /start.
+// The reply to /start (after setup).
 export const HELP_TEXT = [
-	"Hi! Send me what you spent, one per line:",
+	"Send me what you spend, one per line:",
 	"",
 	"lunch 8000r   → riel",
 	"coffee 1.5    → dollars (no currency = $)",
-	"big shoes 25  → a rare, larger cost (not counted in the daily limit)",
+	"big shoes 25  → a rare, larger cost (counts for the month, not the daily limit)",
 	"",
-	"You can send several lines in one message.",
+	"You can send several lines in one message, and tap Undo if you made a mistake.",
+	"",
+	"/today — today's expenses",
+	"/month — this month so far",
+	"/salary 600 — change your salary",
+	"/save 100 — change your savings goal (0 = none)",
+	"/limit 12 — change your daily limit",
+	"/rate 4100 — change the riel rate",
+	"/setup — answer the setup questions again",
 ].join("\n");

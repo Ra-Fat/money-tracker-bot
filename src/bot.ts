@@ -1,17 +1,29 @@
 // The bot's rules: what to do with each kind of message or button press.
 // index.ts creates the bot with createBot() after the security gates pass.
 
-import { Bot, InlineKeyboard, type Context } from "grammy";
-import { phnomPenhDate } from "./dates";
+import { Bot, InlineKeyboard, type Api, type Context } from "grammy";
+import { answer, isSetupStep, isStep, looksLikeAnswer, ordinal, question, type Data, type Step } from "./conversation";
+import { periodFor, phnomPenhDate } from "./dates";
 import * as db from "./db";
-import { formatErrors, formatSavedReply, formatUndone, HELP_TEXT } from "./format";
-import { getSnapshot, toNewExpenses } from "./ledger";
-import { parseMessage } from "./parse";
+import { formatErrors, formatSavedReply, formatStatus, formatUndone, HELP_TEXT, usd } from "./format";
+import { ensureMonth, getSnapshot, toNewExpenses } from "./ledger";
+import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
+import { parseAmount, parseMessage } from "./parse";
 
 // When a message was sent: Telegram gives seconds since 1970 (UTC).
 function messageTime(ctx: Context): Date {
 	const seconds = ctx.msg?.date;
 	return seconds ? new Date(seconds * 1000) : new Date();
+}
+
+// Sends a question (with its buttons) and remembers that we're waiting for it.
+// Takes the raw Api (not a ctx) so the payday job in schedule.ts can use it too.
+export async function ask(api: Api, chatId: number | string, env: Env, step: Step, data: Data, today: string): Promise<void> {
+	await db.setConversation(env.DB, { step, data }, new Date().toISOString());
+	const q = question(step, data, today);
+	const keyboard = new InlineKeyboard();
+	for (const [label, value] of q.buttons ?? []) keyboard.text(label, `conv:${value}`).row();
+	await api.sendMessage(chatId, q.text, q.buttons ? { reply_markup: keyboard } : {});
 }
 
 export function createBot(env: Env): Bot {
@@ -24,20 +36,199 @@ export function createBot(env: Env): Bot {
 		await next();
 	});
 
-	// /start -> how to use the bot.
-	bot.command("start", (ctx) => ctx.reply(HELP_TEXT));
+	// ---------------------------------------------------------------- helpers
 
-	// Any other text message: expenses.
+	// Most commands need setup to be done first.
+	async function requireSettings(ctx: Context): Promise<db.Settings | null> {
+		const settings = await db.getSettings(env.DB);
+		if (!settings) await ctx.reply("Let's set you up first. Send /start.");
+		return settings;
+	}
+
+	function startSetup(ctx: Context): Promise<void> {
+		return ask(ctx.api, ctx.chat!.id, env, "setup:salary", {}, phnomPenhDate(messageTime(ctx)));
+	}
+
+	// Applies one answer to the question we're waiting for.
+	async function handleAnswer(ctx: Context, step: Step, data: Data, text: string): Promise<void> {
+		const today = phnomPenhDate(messageTime(ctx));
+		const result = answer(step, data, text);
+		if (!result.ok) {
+			await ctx.reply(`❌ ${result.error}`);
+			return;
+		}
+		if (result.next) {
+			await ask(ctx.api, ctx.chat!.id, env, result.next, result.data, today);
+			return;
+		}
+		// The last answer: finish the setup or the payday questions.
+		await db.clearConversation(env.DB);
+		if (isSetupStep(step)) await finishSetup(ctx, result.data, today);
+		else await finishPayday(ctx, result.data, today);
+	}
+
+	async function finishSetup(ctx: Context, data: Data, today: string): Promise<void> {
+		const settings: db.Settings = {
+			salaryCents: Number(data.salaryCents),
+			payday: Number(data.payday),
+			savingsGoalCents: Number(data.savingsGoalCents),
+			dailyLimitCents: Number(data.dailyLimitCents),
+			rielPerDollar: DEFAULT_RIEL_PER_DOLLAR,
+		};
+		// The first month is special: its budget is the money you have left
+		// until payday, and the savings goal starts from your next payday.
+		const period = periodFor(today, settings.payday);
+		const firstMonth: db.Month = {
+			periodStart: period.start,
+			periodEnd: period.end,
+			budgetCents: Number(data.leftCents),
+			savingsGoalCents: 0,
+			isFirst: true,
+		};
+		// Both rows in one transaction: setup is saved completely or not at all.
+		await env.DB.batch([
+			db.saveSettingsStatement(env.DB, settings, new Date().toISOString()),
+			db.saveMonthStatement(env.DB, firstMonth),
+		]);
+		await ctx.reply(
+			[
+				"✅ All set!",
+				`Salary: ${usd(settings.salaryCents)} · payday: the ${ordinal(settings.payday)}`,
+				settings.savingsGoalCents > 0
+					? `Savings goal: ${usd(settings.savingsGoalCents)} a month (from your next payday)`
+					: "Savings goal: none",
+				`Daily limit: ${usd(settings.dailyLimitCents)}`,
+				`Until ${period.end}: ${usd(firstMonth.budgetCents)} to spend`,
+				"",
+				"Now just send what you spend, for example: lunch 8000r",
+			].join("\n"),
+		);
+	}
+
+	async function finishPayday(ctx: Context, data: Data, today: string): Promise<void> {
+		const settings = await db.getSettings(env.DB);
+		if (!settings) return;
+		const salaryCents = Number(data.salaryCents);
+		const savingsGoalCents = Number(data.savingsGoalCents);
+		await db.updateSetting(env.DB, "salaryCents", salaryCents);
+		await db.updateSetting(env.DB, "savingsGoalCents", savingsGoalCents);
+		const month = await ensureMonth(env.DB, settings, today);
+		await db.saveMonth(env.DB, { ...month, budgetCents: salaryCents, savingsGoalCents });
+		await ctx.reply(
+			`✅ This month: salary ${usd(salaryCents)}, saving ${usd(savingsGoalCents)} → ${usd(salaryCents - savingsGoalCents)} to spend.`,
+		);
+	}
+
+	// --------------------------------------------------------------- commands
+
+	// /start: setup the first time, help afterwards.
+	bot.command("start", async (ctx) => {
+		if (await db.getSettings(env.DB)) return ctx.reply(HELP_TEXT);
+		return startSetup(ctx);
+	});
+
+	// /setup: answer the setup questions again (expenses are kept).
+	bot.command("setup", (ctx) => startSetup(ctx));
+
+	// /salary [amount]: show or change the monthly salary.
+	bot.command("salary", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const arg = ctx.match.trim();
+		if (!arg) return ctx.reply(`Your salary is ${usd(settings.salaryCents)} a month.\nTo change it: /salary 600`);
+
+		const parsed = parseAmount(arg);
+		if (!parsed.ok) return ctx.reply(`❌ ${parsed.error}`);
+		const cents = toCents(parsed, settings);
+		const today = phnomPenhDate(messageTime(ctx));
+		const month = await ensureMonth(env.DB, settings, today);
+		if (!month.isFirst && month.savingsGoalCents > cents) {
+			return ctx.reply(`❌ Your savings goal (${usd(month.savingsGoalCents)}) is more than that. Lower it first with /save.`);
+		}
+		await db.updateSetting(env.DB, "salaryCents", cents);
+		// This month's budget follows the salary, except the first month, whose
+		// budget is the money you had left when you set up.
+		if (!month.isFirst) await db.saveMonth(env.DB, { ...month, budgetCents: cents });
+		const note = month.isFirst ? "\nIt applies from your next payday (this first month uses the money you had left)." : "";
+		const snapshot = await getSnapshot(env.DB, { ...settings, salaryCents: cents }, today);
+		return ctx.reply(`✅ Salary is now ${usd(cents)}.${note}\n\n${formatStatus(snapshot)}`);
+	});
+
+	// /save [amount]: show or change the savings goal (0 = none).
+	bot.command("save", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const today = phnomPenhDate(messageTime(ctx));
+		const month = await ensureMonth(env.DB, settings, today);
+		const arg = ctx.match.trim();
+		if (!arg) {
+			return ctx.reply(`This month's savings goal is ${usd(month.savingsGoalCents)}.\nTo change it: /save 100 (or /save 0 for none)`);
+		}
+		const parsed = parseAmount(arg, true);
+		if (!parsed.ok) return ctx.reply(`❌ ${parsed.error}`);
+		const cents = toCents(parsed, settings);
+		if (cents > month.budgetCents) {
+			return ctx.reply(`❌ The goal can't be more than this month's budget (${usd(month.budgetCents)}).`);
+		}
+		await db.updateSetting(env.DB, "savingsGoalCents", cents);
+		await db.saveMonth(env.DB, { ...month, savingsGoalCents: cents });
+		const snapshot = await getSnapshot(env.DB, settings, today);
+		return ctx.reply(`✅ Savings goal is now ${usd(cents)} this month.\n\n${formatStatus(snapshot)}`);
+	});
+
+	// /limit [amount]: show or change the daily limit.
+	bot.command("limit", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const arg = ctx.match.trim();
+		if (!arg) return ctx.reply(`Your daily limit is ${usd(settings.dailyLimitCents)}.\nTo change it: /limit 12`);
+		const parsed = parseAmount(arg);
+		if (!parsed.ok) return ctx.reply(`❌ ${parsed.error}`);
+		const cents = toCents(parsed, settings);
+		await db.updateSetting(env.DB, "dailyLimitCents", cents);
+		const today = phnomPenhDate(messageTime(ctx));
+		const snapshot = await getSnapshot(env.DB, { ...settings, dailyLimitCents: cents }, today);
+		return ctx.reply(`✅ Daily limit is now ${usd(cents)}.\n\n${formatStatus(snapshot)}`);
+	});
+
+	// /rate [riel]: show or change how many riel make $1.
+	bot.command("rate", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const arg = ctx.match.trim().replaceAll(",", "");
+		if (!arg) {
+			return ctx.reply(`The rate is ${settings.rielPerDollar.toLocaleString("en-US")}៛ = $1.\nTo change it: /rate 4100`);
+		}
+		const rate = Number(arg);
+		if (!/^\d+$/.test(arg) || rate < 1000 || rate > 20000) {
+			return ctx.reply("❌ Send the number of riel per $1, between 1,000 and 20,000. Example: /rate 4100");
+		}
+		await db.updateSetting(env.DB, "rielPerDollar", rate);
+		return ctx.reply(
+			`✅ New riel expenses now use ${rate.toLocaleString("en-US")}៛ = $1.\nPast expenses keep the rate they were saved with.`,
+		);
+	});
+
+	// ------------------------------------------------------------ text messages
+
 	bot.on("message:text", async (ctx) => {
 		const text = ctx.message.text;
 		if (text.startsWith("/")) {
 			return ctx.reply("I don't know that command. Send /start to see what I can do.");
 		}
 
-		const settings = await db.getSettings(env.DB);
-		if (!settings) {
-			return ctx.reply("Let's set you up first. Send /start.");
+		// Waiting for an answer?
+		const conv = await db.getConversation(env.DB);
+		if (conv && isStep(conv.step)) {
+			// During setup, every message is an answer.
+			if (isSetupStep(conv.step)) return handleAnswer(ctx, conv.step, conv.data as Data, text);
+			// During the payday questions, amounts are answers; anything else
+			// (like "lunch 3") is still saved as an expense.
+			if (looksLikeAnswer(text)) return handleAnswer(ctx, conv.step, conv.data as Data, text);
 		}
+
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
 
 		// 1. Read the message (all or nothing).
 		const parsed = parseMessage(text);
@@ -60,6 +251,8 @@ export function createBot(env: Env): Bot {
 		});
 	});
 
+	// ----------------------------------------------------------------- buttons
+
 	// Undo button: delete that message's batch, then update the message.
 	bot.callbackQuery(/^undo:(.+)$/, async (ctx) => {
 		const batchId = ctx.match[1] ?? "";
@@ -76,8 +269,24 @@ export function createBot(env: Env): Bot {
 		return ctx.editMessageText(formatUndone(removed, snapshot));
 	});
 
+	// Question buttons (Skip, Same, ...): treated exactly like typing the answer.
+	bot.callbackQuery(/^conv:(.+)$/, async (ctx) => {
+		const conv = await db.getConversation(env.DB);
+		if (!conv || !isStep(conv.step)) {
+			return ctx.answerCallbackQuery({ text: "That question is already answered." });
+		}
+		await ctx.answerCallbackQuery();
+		await ctx.editMessageReplyMarkup(); // remove the buttons from the old question
+		return handleAnswer(ctx, conv.step, conv.data as Data, ctx.match[1] ?? "");
+	});
+
 	// Stickers, photos, voice... anything that isn't text.
 	bot.on("message", (ctx) => ctx.reply("Please send text, for example: lunch 8000r"));
 
 	return bot;
+}
+
+// An amount answer (USD cents or riel) in US cents, at the current rate.
+function toCents(parsed: { amount: number; currency: "USD" | "KHR" }, settings: db.Settings): number {
+	return toUsdCents(parsed.amount, parsed.currency, settings.rielPerDollar);
 }
