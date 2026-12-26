@@ -29,16 +29,18 @@ const MAX_AMOUNT = 10_000_000_000;
 // Flags: i = ignore case (R, RIEL), u = understand Unicode (the ៛ sign).
 const AMOUNT_AT_END = /^(.*?)\s*(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛)?$/iu;
 
-export function parseLine(text: string): ParseResult {
-	// "  iced   latte  2.25 " -> "iced latte 2.25"
-	const line = text.trim().replace(/\s+/g, " ");
+// Turns the matched pieces of an amount into whole minor units.
+// Shared by parseLine (expenses) and parseAmount (answers like "500").
+type AmountResult = { ok: true; amount: number; currency: Currency } | { ok: false; error: string };
 
-	const match = AMOUNT_AT_END.exec(line);
-	if (!match) {
-		return { ok: false, error: `No amount found in "${line}". Example: lunch 8000r or coffee 1.5` };
-	}
-	const [, rawDescription = "", dollarBefore, wholePart = "", decimals, suffix] = match;
-
+function readAmount(
+	line: string,
+	dollarBefore: string | undefined,
+	wholePart: string,
+	decimals: string | undefined,
+	suffix: string | undefined,
+	allowZero: boolean,
+): AmountResult {
 	// Which currency? "$" or nothing = USD; r / riel / ៛ = KHR.
 	const isRiel = suffix !== undefined && suffix !== "$";
 	if (isRiel && dollarBefore) {
@@ -63,12 +65,27 @@ export function parseLine(text: string): ParseResult {
 		amount = whole * 100 + cents;
 	}
 
-	if (amount <= 0) {
+	if (amount < 0 || (amount === 0 && !allowZero)) {
 		return { ok: false, error: `The amount must be more than 0: "${line}"` };
 	}
 	if (amount > MAX_AMOUNT) {
 		return { ok: false, error: `That amount looks too large: "${line}"` };
 	}
+	return { ok: true, amount, currency };
+}
+
+export function parseLine(text: string): ParseResult {
+	// "  iced   latte  2.25 " -> "iced latte 2.25"
+	const line = text.trim().replace(/\s+/g, " ");
+
+	const match = AMOUNT_AT_END.exec(line);
+	if (!match) {
+		return { ok: false, error: `No amount found in "${line}". Example: lunch 8000r or coffee 1.5` };
+	}
+	const [, rawDescription = "", dollarBefore, wholePart = "", decimals, suffix] = match;
+
+	const read = readAmount(line, dollarBefore, wholePart, decimals, suffix, false);
+	if (!read.ok) return read;
 
 	// "big shoes" -> isBig, description "shoes". Only the whole word "big",
 	// so "bigmac" stays a normal expense.
@@ -81,7 +98,24 @@ export function parseLine(text: string): ParseResult {
 		return { ok: false, error: `What was "${line}" for? Example: lunch 8000r` };
 	}
 
-	return { ok: true, expense: { description, amount, currency, isBig } };
+	return { ok: true, expense: { description, amount: read.amount, currency: read.currency, isBig } };
+}
+
+// Just an amount, nothing else: "500", "$500", "1.5", "2,000,000r".
+// Used for answers to questions (salary, limit, ...). `allowZero` lets
+// "0" mean "none" (for example, no savings goal).
+const AMOUNT_ONLY = /^(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛)?$/iu;
+
+export type ParseAmountResult = { ok: true; amount: number; currency: Currency } | { ok: false; error: string };
+
+export function parseAmount(text: string, allowZero = false): ParseAmountResult {
+	const line = text.trim().replace(/\s+/g, " ");
+	const match = AMOUNT_ONLY.exec(line);
+	if (!match) {
+		return { ok: false, error: `Please send just an amount, for example 500 or 2,000,000r.` };
+	}
+	const [, dollarBefore, wholePart = "", decimals, suffix] = match;
+	return readAmount(line, dollarBefore, wholePart, decimals, suffix, allowZero);
 }
 
 // ---------------------------------------------------------------------------

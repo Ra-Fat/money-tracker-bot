@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatErrors, formatParsedReply } from "../src/format";
+import { formatAmount, formatErrors, formatExpenseLine, formatStatus, usd } from "../src/format";
+import type { Snapshot } from "../src/ledger";
+import { monthNumbers } from "../src/money";
 
 describe("formatAmount", () => {
 	it("shows dollars from cents with exactly 2 decimals", () => {
@@ -21,16 +23,58 @@ describe("formatAmount", () => {
 	});
 });
 
-describe("formatParsedReply", () => {
-	it("lists every expense on its own line and marks big ones", () => {
-		const text = formatParsedReply([
-			{ description: "lunch", amount: 8000, currency: "KHR", isBig: false },
-			{ description: "coffee", amount: 150, currency: "USD", isBig: false },
-			{ description: "shoes", amount: 2500, currency: "USD", isBig: true },
-		]);
-		expect(text).toBe(
-			["Got it (not saved yet):", "• lunch — 8,000៛", "• coffee — $1.50", "• shoes — $25.00 (big)"].join("\n"),
+function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
+	return {
+		date: "2026-12-26",
+		dailySpentCents: 350,
+		bigSpentCents: 0,
+		dailyLimitCents: 1000,
+		level: "green",
+		month: { periodStart: "2026-12-25", periodEnd: "2027-01-24", budgetCents: 50000, savingsGoalCents: 10000, isFirst: false },
+		monthSpentCents: 15000,
+		monthBigCents: 0,
+		numbers: monthNumbers({ budgetCents: 50000, savingsGoalCents: 10000, spentCents: 15000 }),
+		daysLeft: 30,
+		...overrides,
+	};
+}
+
+describe("formatExpenseLine", () => {
+	it("shows riel with its dollar value, and marks big ones", () => {
+		expect(formatExpenseLine({ description: "lunch", originalAmount: 8000, currency: "KHR", usdCents: 200, isBig: false })).toBe(
+			"• lunch — 8,000៛ ($2.00)",
 		);
+		expect(formatExpenseLine({ description: "shoes", originalAmount: 2500, currency: "USD", usdCents: 2500, isBig: true })).toBe(
+			"• shoes — $25.00 (big)",
+		);
+	});
+});
+
+describe("formatStatus", () => {
+	it("shows today, what's left, and the month", () => {
+		expect(formatStatus(snapshot())).toBe(
+			"🟢 Today: $3.50 of $10.00 · $6.50 left today\nThis month: $250.00 left to spend · 30 days left",
+		);
+	});
+
+	it("shows big expenses separately and red when over the daily limit", () => {
+		const text = formatStatus(snapshot({ dailySpentCents: 1200, level: "red", bigSpentCents: 2500, daysLeft: 1 }));
+		expect(text).toContain("🔴 Today: $12.00 of $10.00 · $2.00 over today's limit");
+		expect(text).toContain("Big today: $25.00 (month only)");
+		expect(text).toContain("1 day left");
+	});
+
+	it("warns (but doesn't block) when the month is over budget", () => {
+		const numbers = monthNumbers({ budgetCents: 50000, savingsGoalCents: 10000, spentCents: 45000 });
+		const text = formatStatus(snapshot({ numbers }));
+		expect(text).toContain("This month: $50.00 over your money to spend");
+		expect(text).toContain("⚠️ Going over is OK, but it comes out of your savings (now $50.00).");
+	});
+});
+
+describe("usd", () => {
+	it("formats negative cents with a minus sign", () => {
+		expect(usd(-150)).toBe("-$1.50");
 	});
 });
 

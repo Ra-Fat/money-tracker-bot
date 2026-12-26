@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseLine, parseMessage } from "../src/parse";
+import { parseAmount, parseLine, parseMessage } from "../src/parse";
 
 // Helper: parse and expect success, returning the expense.
 function ok(text: string) {
@@ -160,5 +160,20 @@ describe("parseMessage: several lines (all or nothing)", () => {
 	it("rejects messages with too many lines", () => {
 		const result = parseMessage(Array.from({ length: 51 }, () => "tea 1").join("\n"));
 		expect(!result.ok && result.errors[0]).toMatch(/at most 50/);
+	});
+});
+
+describe("parseAmount: answers that are only an amount", () => {
+	it("reads dollars and riel", () => {
+		expect(parseAmount("500")).toEqual({ ok: true, amount: 50000, currency: "USD" });
+		expect(parseAmount("$12.5")).toEqual({ ok: true, amount: 1250, currency: "USD" });
+		expect(parseAmount(" 2,000,000r ")).toEqual({ ok: true, amount: 2000000, currency: "KHR" });
+	});
+
+	it("rejects text and zero, unless zero is allowed", () => {
+		expect(parseAmount("lunch 5").ok).toBe(false);
+		expect(parseAmount("abc").ok).toBe(false);
+		expect(parseAmount("0").ok).toBe(false);
+		expect(parseAmount("0", true)).toEqual({ ok: true, amount: 0, currency: "USD" });
 	});
 });

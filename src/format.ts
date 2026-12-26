@@ -1,7 +1,10 @@
 // Turns data into the text the bot sends you.
 // Pure functions: data in, text out. No Telegram here, so it's easy to test.
 
-import type { Currency, ParsedExpense } from "./parse";
+import type { NewExpense } from "./db";
+import type { Snapshot } from "./ledger";
+import { LEVEL_EMOJI } from "./money";
+import type { Currency } from "./parse";
 
 // 1234567 -> "1,234,567". Adds a comma before every group of 3 digits
 // counted from the right. (\B = "not at the start", (?=(\d{3})+$) = "followed
@@ -22,12 +25,49 @@ export function formatAmount(amount: number, currency: Currency): string {
 	return `$${withThousands(dollars)}.${String(cents).padStart(2, "0")}`;
 }
 
-// The reply after you send expenses (Stage 4: we only show what we understood).
-export function formatParsedReply(expenses: ParsedExpense[]): string {
-	const lines = expenses.map(
-		(e) => `• ${e.description} — ${formatAmount(e.amount, e.currency)}${e.isBig ? " (big)" : ""}`,
-	);
-	return ["Got it (not saved yet):", ...lines].join("\n");
+// Dollars from cents, shorter name for the many places that need it.
+export function usd(cents: number): string {
+	return cents < 0 ? `-${formatAmount(-cents, "USD")}` : formatAmount(cents, "USD");
+}
+
+// One saved expense: "• lunch — 8,000៛ ($2.00)", "• shoes — $25.00 (big)".
+export function formatExpenseLine(e: Pick<NewExpense, "description" | "originalAmount" | "currency" | "usdCents" | "isBig">): string {
+	const original = formatAmount(e.originalAmount, e.currency);
+	const converted = e.currency === "KHR" ? ` (${usd(e.usdCents)})` : "";
+	return `• ${e.description} — ${original}${converted}${e.isBig ? " (big)" : ""}`;
+}
+
+// The status block shown after every expense, Undo, /today...
+//   🟢 Today: $3.50 of $10.00 · $6.50 left today
+//   Big today: $25.00 (month only)
+//   This month: $250.00 left to spend · 12 days left
+//   ⚠️ over-budget warning (never blocks, just tells you)
+export function formatStatus(s: Snapshot): string {
+	const lines: string[] = [];
+	const left = s.dailyLimitCents - s.dailySpentCents;
+	const todayLeft = left >= 0 ? `${usd(left)} left today` : `${usd(-left)} over today's limit`;
+	lines.push(`${LEVEL_EMOJI[s.level]} Today: ${usd(s.dailySpentCents)} of ${usd(s.dailyLimitCents)} · ${todayLeft}`);
+	if (s.bigSpentCents > 0) {
+		lines.push(`Big today: ${usd(s.bigSpentCents)} (month only)`);
+	}
+	const days = `${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"} left`;
+	if (s.numbers.overByCents > 0) {
+		lines.push(`This month: ${usd(s.numbers.overByCents)} over your money to spend · ${days}`);
+		lines.push(`⚠️ Going over is OK, but it comes out of your savings (now ${usd(s.numbers.savedCents)}).`);
+	} else {
+		lines.push(`This month: ${usd(s.numbers.leftToSpendCents)} left to spend · ${days}`);
+	}
+	return lines.join("\n");
+}
+
+// The reply after expenses are saved.
+export function formatSavedReply(expenses: NewExpense[], s: Snapshot): string {
+	return ["✅ Saved", ...expenses.map(formatExpenseLine), "", formatStatus(s)].join("\n");
+}
+
+// The message after tapping Undo.
+export function formatUndone(count: number, s: Snapshot): string {
+	return [`↩️ Undone: removed ${count} expense${count === 1 ? "" : "s"}.`, "", formatStatus(s)].join("\n");
 }
 
 // The reply when some lines could not be read. With several errors we remind
