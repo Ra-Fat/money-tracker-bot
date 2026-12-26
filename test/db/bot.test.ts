@@ -125,7 +125,16 @@ describe("savings suggestion", () => {
 		await send("500");
 		await send("25");
 		await tap("conv:suggest");
-		await send("food 4 a day\ninternet 1 a week\nfuel 2.5 every 3 days");
+		await tap("conv:food");
+		await send("4");
+		await tap("conv:1 day");
+		await send("internet");
+		await send("1");
+		await tap("conv:1 week");
+		await tap("conv:fuel");
+		await send("2.5");
+		await tap("conv:3 days");
+		await tap("conv:done");
 		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
 		await tap("conv:230");
 		await tap("conv:8.5");
@@ -141,7 +150,10 @@ describe("savings suggestion", () => {
 		await runScheduled(CRONS.payday, Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
 		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
-		await send("food 4 a day", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await tap("conv:food");
+		await send("4", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await tap("conv:1 day");
+		await tap("conv:done");
 		const reply = sent.at(-1)!;
 		const apply = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
 		expect(apply).toMatch(/^apply:\d+:\d+$/);

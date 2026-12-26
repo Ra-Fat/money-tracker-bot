@@ -47,7 +47,14 @@ describe("parseCosts", () => {
 		const ok = parseCosts("food 4 a day\ninternet 1 a week\nfuel 2.5 every 3 days", RATE);
 		expect(ok.ok && ok.costs.length).toBe(3);
 		const bad = parseCosts("food 4 a day\nfuel 2.5", RATE);
-		expect(!bad.ok && bad.errors[0]).toMatch(/^Line 2:/);
+		expect(!bad.ok && bad.errors[0]).toMatch(/^Cost 2:/);
+	});
+
+	it("also accepts commas on one line (what you sent), keeping 20,000r whole", () => {
+		const r = parseCosts("food 4 a day , internet 1 a week , fuel 2.5 every 3 days ,", RATE);
+		expect(r.ok && r.costs.map((c) => c.description)).toEqual(["food", "internet", "fuel"]);
+		const riel = parseCosts("phone 20,000r a month; food 4 a day", RATE);
+		expect(riel.ok && riel.costs.map((c) => c.amountCents)).toEqual([500, 400]);
 	});
 });
 

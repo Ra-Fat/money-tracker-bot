@@ -30,10 +30,23 @@ const FREQUENCY =
 	/\s+(?:(?:a|an|per|each|every|for|in)\s+(?:(\d+)\s+)?(day|week|month)s?|(daily|weekly|monthly))$/i;
 
 // Average month = 365 / 12 = 30.42 days.
-function monthlyFromEvery(cents: number, count: number, unit: "day" | "week" | "month"): number {
+export function monthlyFromEvery(cents: number, count: number, unit: "day" | "week" | "month"): number {
 	if (unit === "month") return Math.round(cents / count);
 	const days = unit === "week" ? count * 7 : count;
 	return Math.round((cents * 365) / (12 * days));
+}
+
+// Just the "how often" part, typed or from a button:
+//   "1 day", "every day", "a week", "every 3 days", "daily", "monthly", "3 days"
+export function parseEvery(text: string): Cost["every"] | null {
+	const t = text.trim().toLowerCase().replace(/\s+/g, " ");
+	const adverb = /^(daily|weekly|monthly)$/.exec(t);
+	if (adverb) return { count: 1, unit: adverb[1] === "daily" ? "day" : (adverb[1]!.replace("ly", "") as "week" | "month") };
+	const m = /^(?:(?:once )?(?:a|an|per|each|every|for|in) )?(\d+ )?(day|week|month)s?$/.exec(t);
+	if (!m) return null;
+	const count = m[1] ? Number(m[1]) : 1;
+	if (count < 1 || count > 365) return null;
+	return { count, unit: m[2] as "day" | "week" | "month" };
 }
 
 export function parseCostLine(text: string, rielPerDollar: number): { ok: true; cost: Cost } | { ok: false; error: string } {
@@ -66,9 +79,14 @@ export function parseCostLine(text: string, rielPerDollar: number): { ok: true; 
 }
 
 // Several lines, all or nothing (same idea as parseMessage).
+// Costs can be on separate lines OR separated by commas/semicolons:
+//   "food 4 a day, internet 1 a week, fuel 2.5 every 3 days"
+// A comma only separates when a word follows it, so "20,000r" stays one amount.
+const COST_SEPARATOR = /\r?\n|[,;](?=\s*[^\d\s,;])|[,;]\s*$/;
+
 export function parseCosts(text: string, rielPerDollar: number): ParseCostsResult {
 	const lines = text
-		.split(/\r?\n/)
+		.split(COST_SEPARATOR)
 		.map((content, index) => ({ number: index + 1, content }))
 		.filter((l) => l.content.trim() !== "");
 	if (lines.length === 0) return { ok: false, errors: ["Send at least one cost, for example: food 4 a day"] };
@@ -79,7 +97,7 @@ export function parseCosts(text: string, rielPerDollar: number): ParseCostsResul
 	for (const l of lines) {
 		const r = parseCostLine(l.content, rielPerDollar);
 		if (r.ok) costs.push(r.cost);
-		else errors.push(lines.length === 1 ? r.error : `Line ${l.number}: ${r.error}`);
+		else errors.push(lines.length === 1 ? r.error : `Cost ${l.number}: ${r.error}`);
 	}
 	return errors.length > 0 ? { ok: false, errors } : { ok: true, costs };
 }
