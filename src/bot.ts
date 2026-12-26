@@ -10,9 +10,12 @@ import { ensureMonth, getSnapshot, toNewExpenses } from "./ledger";
 import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
 import { parseAmount, parseMessage } from "./parse";
 
-// When a message was sent: Telegram gives seconds since 1970 (UTC).
+// When you acted. For a message: when it was sent (Telegram gives seconds
+// since 1970, UTC). For a button tap: now. (ctx.msg on a button tap is the OLD
+// message the button belongs to, so its date would be wrong.)
 function messageTime(ctx: Context): Date {
-	const seconds = ctx.msg?.date;
+	if (ctx.callbackQuery) return new Date();
+	const seconds = ctx.message?.date;
 	return seconds ? new Date(seconds * 1000) : new Date();
 }
 
@@ -112,7 +115,9 @@ export function createBot(env: Env): Bot {
 		const savingsGoalCents = Number(data.savingsGoalCents);
 		await db.updateSetting(env.DB, "salaryCents", salaryCents);
 		await db.updateSetting(env.DB, "savingsGoalCents", savingsGoalCents);
-		const month = await ensureMonth(env.DB, settings, today);
+		// Update the month the question was about (saved when it was asked),
+		// even if you answer a day later.
+		const month = (await db.getMonth(env.DB, String(data.periodStart))) ?? (await ensureMonth(env.DB, settings, today));
 		await db.saveMonth(env.DB, { ...month, budgetCents: salaryCents, savingsGoalCents });
 		await ctx.reply(
 			`✅ This month: salary ${usd(salaryCents)}, saving ${usd(savingsGoalCents)} → ${usd(salaryCents - savingsGoalCents)} to spend.`,
@@ -284,6 +289,14 @@ export function createBot(env: Env): Bot {
 		const snapshot = await getSnapshot(env.DB, settings, phnomPenhDate(new Date()));
 		// Replace the message text and remove the button (no double undo).
 		return ctx.editMessageText(formatUndone(removed, snapshot));
+	});
+
+	// "Spent nothing today" button from the 9 PM reminder.
+	bot.callbackQuery(/^nospend:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
+		const date = ctx.match[1] ?? "";
+		await db.markNoSpend(env.DB, date, new Date().toISOString());
+		await ctx.answerCallbackQuery({ text: "Nice!" });
+		return ctx.editMessageText("🙌 Marked as a no-spend day. Your streak continues!");
 	});
 
 	// Question buttons (Skip, Same, ...): treated exactly like typing the answer.

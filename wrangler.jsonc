@@ -24,6 +24,15 @@
 			"WEBHOOK_SECRET"
 		]
 	},
+	// Cron Triggers (always UTC). Phnom Penh is UTC+7:
+	//   "0 14 * * *"  = 9:00 PM  reminder if nothing is logged
+	//   "59 16 * * *" = 11:59 PM day summary (+ month result before payday)
+	//   "0 1 * * *"   = 8:00 AM  payday questions (only on payday)
+	// The free plan allows 5 cron triggers per account; we use 3.
+	"triggers": {
+		"crons": ["0 14 * * *", "59 16 * * *", "0 1 * * *"]
+	},
+
 	// Keep logs from the live Worker so we can debug it in the Cloudflare dashboard.
 	"observability": {
 		"enabled": true

@@ -141,3 +141,51 @@ export function formatMonth(s: Snapshot): string {
 	lines.push(`Saved so far: ${usd(numbers.savedCents)}${goal}`);
 	return lines.join("\n");
 }
+
+// The 9 PM reminder when nothing is logged yet.
+export const REMINDER_TEXT = "📝 Nothing logged today yet. Did you spend anything?\nSend it now, or tap the button if you spent nothing.";
+
+export interface NightlyInput {
+	snapshot: Snapshot;
+	streak: number;
+	// Only on the day before payday: the month result.
+	totalSavedCents?: number;
+}
+
+// The 11:59 PM summary (+ the month result on the day before payday).
+export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyInput): string {
+	const { month, numbers } = s;
+	const lines = [
+		`🌙 Day summary, ${prettyDate(s.date)}`,
+		`${LEVEL_EMOJI[s.level]} Spent today: ${usd(s.dailySpentCents)} of ${usd(s.dailyLimitCents)}`,
+	];
+	if (s.bigSpentCents > 0) lines.push(`Big today: ${usd(s.bigSpentCents)} (month only)`);
+	lines.push(streak > 0 ? `🔥 Streak: ${streak} day${streak === 1 ? "" : "s"}` : "🔥 Streak: 0 — start a new one tomorrow");
+
+	const isLastDay = s.date === month.periodEnd;
+	if (!isLastDay) {
+		if (numbers.overByCents > 0) {
+			lines.push(`⚠️ This month: ${usd(numbers.overByCents)} over your money to spend`);
+		} else {
+			lines.push(`This month: ${usd(numbers.leftToSpendCents)} left to spend · ${s.daysLeft - 1} days to go`);
+		}
+		const goal = month.savingsGoalCents > 0 ? ` (goal ${usd(month.savingsGoalCents)})` : "";
+		lines.push(`💰 Saved so far this month: ${usd(numbers.savedCents)}${goal}`);
+		return lines.join("\n");
+	}
+
+	// Last day of the money month: the result.
+	lines.push("", `📊 Month result: ${prettyDate(month.periodStart)} – ${prettyDate(month.periodEnd)}`);
+	lines.push(`Budget ${usd(month.budgetCents)} · spent ${usd(s.monthSpentCents)}`);
+	if (month.savingsGoalCents === 0) {
+		lines.push(`Saved ${usd(numbers.savedCents)}`);
+	} else if (numbers.goalMet) {
+		lines.push(`Saved ${usd(numbers.savedCents)} · ✅ goal of ${usd(month.savingsGoalCents)} reached!`);
+	} else {
+		const short = month.savingsGoalCents - numbers.savedCents;
+		lines.push(`Saved ${usd(numbers.savedCents)} · ⚠️ ${usd(short)} short of your ${usd(month.savingsGoalCents)} goal`);
+	}
+	if (totalSavedCents !== undefined) lines.push(`🏦 Total saved since you started: ${usd(totalSavedCents)}`);
+	lines.push("", "Payday is tomorrow! I'll ask about your new salary at 8:00 AM.");
+	return lines.join("\n");
+}

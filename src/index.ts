@@ -1,5 +1,6 @@
 import { webhookCallback } from "grammy";
 import { createBot } from "./bot";
+import { runScheduled } from "./schedule";
 
 // Compares two strings in "constant time": it always takes the same time,
 // whether the first character is wrong or the last one. A normal `===` stops
@@ -37,5 +38,11 @@ export default {
 		const bot = createBot(env);
 		await bot.init();
 		return webhookCallback(bot, "cloudflare-mod")(request);
+	},
+
+	// Cloudflare calls `scheduled` at the times in wrangler.jsonc "triggers".
+	// waitUntil keeps the Worker alive until the messages are sent.
+	async scheduled(controller, env, ctx): Promise<void> {
+		ctx.waitUntil(runScheduled(controller.cron, controller.scheduledTime, env));
 	},
 } satisfies ExportedHandler<Env>;

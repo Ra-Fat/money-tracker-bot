@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatErrors, formatExpenseLine, formatMonth, formatStatus, formatToday, prettyDate, usd } from "../src/format";
+import { formatAmount, formatErrors, formatExpenseLine, formatMonth, formatNightly, formatStatus, formatToday, prettyDate, usd } from "../src/format";
 import type { Snapshot } from "../src/ledger";
 import { monthNumbers } from "../src/money";
 
@@ -127,5 +127,32 @@ describe("formatMonth", () => {
 		const text = formatMonth(snapshot({ numbers, monthSpentCents: 45000 }));
 		expect(text).toContain("⚠️ $50.00 over your money to spend");
 		expect(text).toContain("⚠️ below your goal");
+	});
+});
+
+describe("formatNightly", () => {
+	it("shows today, the streak, and the month on a normal day", () => {
+		const text = formatNightly({ snapshot: snapshot(), streak: 3 });
+		expect(text).toContain("🌙 Day summary, Sat, Dec 26");
+		expect(text).toContain("🟢 Spent today: $3.50 of $10.00");
+		expect(text).toContain("🔥 Streak: 3 days");
+		expect(text).toContain("This month: $250.00 left to spend · 29 days to go");
+		expect(text).toContain("💰 Saved so far this month: $350.00 (goal $100.00)");
+		expect(text).not.toContain("Month result");
+	});
+
+	it("adds the month result and total saved on the last day", () => {
+		const text = formatNightly({ snapshot: snapshot({ date: "2027-01-24", daysLeft: 1 }), streak: 0, totalSavedCents: 123400 });
+		expect(text).toContain("🔥 Streak: 0 — start a new one tomorrow");
+		expect(text).toContain("📊 Month result: Fri, Dec 25 – Sun, Jan 24");
+		expect(text).toContain("Budget $500.00 · spent $150.00");
+		expect(text).toContain("Saved $350.00 · ✅ goal of $100.00 reached!");
+		expect(text).toContain("🏦 Total saved since you started: $1,234.00");
+	});
+
+	it("says how far short of the goal", () => {
+		const numbers = monthNumbers({ budgetCents: 50000, savingsGoalCents: 10000, spentCents: 45000 });
+		const text = formatNightly({ snapshot: snapshot({ date: "2027-01-24", daysLeft: 1, numbers, monthSpentCents: 45000 }), streak: 1 });
+		expect(text).toContain("Saved $50.00 · ⚠️ $50.00 short of your $100.00 goal");
 	});
 });
