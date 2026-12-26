@@ -98,6 +98,7 @@ export const HELP_TEXT = [
 	"/rate 4100 — change the riel rate",
 	"/suggest — suggest a savings goal and daily limit from your costs",
 	"/cancel — stop answering a question",
+	"/clear — delete today's, this month's or all expenses",
 	"/setup — answer the setup questions again",
 ].join("\n");
 

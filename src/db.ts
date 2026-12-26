@@ -260,3 +260,30 @@ export async function setConversation(db: D1Database, c: Conversation, now: stri
 export async function clearConversation(db: D1Database): Promise<void> {
 	await db.prepare(`DELETE FROM conversation WHERE id = 1`).run();
 }
+
+// ------------------------------------------------------------ clearing history
+
+// How many expenses are in a date range (inclusive). For the "are you sure?".
+export async function countExpensesBetween(db: D1Database, start: string, end: string): Promise<number> {
+	const row = await db
+		.prepare(`SELECT COUNT(*) AS n FROM expenses WHERE local_date BETWEEN ? AND ?`)
+		.bind(start, end)
+		.first<{ n: number }>();
+	return row?.n ?? 0;
+}
+
+// Deletes expenses AND "Spent nothing" marks in a date range, in one transaction.
+export async function deleteHistoryBetween(db: D1Database, start: string, end: string): Promise<number> {
+	const [expenses] = await db.batch([
+		db.prepare(`DELETE FROM expenses WHERE local_date BETWEEN ? AND ?`).bind(start, end),
+		db.prepare(`DELETE FROM no_spend_days WHERE local_date BETWEEN ? AND ?`).bind(start, end),
+	]);
+	return expenses?.meta.changes ?? 0;
+}
+
+// Start over: empties every table (settings too), in one transaction.
+export async function deleteEverything(db: D1Database): Promise<void> {
+	await db.batch(
+		["expenses", "no_spend_days", "months", "settings", "conversation"].map((t) => db.prepare(`DELETE FROM ${t}`)),
+	);
+}

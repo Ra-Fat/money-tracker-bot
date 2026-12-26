@@ -174,6 +174,20 @@ export function createBot(env: Env): Bot {
 		return ctx.reply("Cancelled.");
 	});
 
+	// /clear: delete history. Step 1 picks what, step 2 confirms. Nothing is
+	// deleted without the "Yes, delete" button.
+	bot.command("clear", async (ctx) => {
+		if (!(await requireSettings(ctx))) return;
+		return ctx.reply("🗑 What do you want to delete?", {
+			reply_markup: new InlineKeyboard()
+				.text("Today's expenses", "clear:today").row()
+				.text("This month's expenses", "clear:month").row()
+				.text("All expenses", "clear:all").row()
+				.text("Everything (start over)", "clear:reset").row()
+				.text("Cancel", "clear:cancel"),
+		});
+	});
+
 	// /today: today's expenses and status.
 	bot.command("today", async (ctx) => {
 		const settings = await requireSettings(ctx);
@@ -338,6 +352,54 @@ export function createBot(env: Env): Bot {
 		await db.markNoSpend(env.DB, date, new Date().toISOString());
 		await ctx.answerCallbackQuery({ text: "Nice!" });
 		return ctx.editMessageText("🙌 Marked as a no-spend day. Your streak continues!");
+	});
+
+	// /clear step 2: say exactly what will be deleted and ask to confirm. The
+	// confirm button carries the exact dates, so tapping it tomorrow can't
+	// delete a different "today".
+	bot.callbackQuery(/^clear:(today|month|all|reset|cancel)$/, async (ctx) => {
+		await ctx.answerCallbackQuery();
+		const scope = ctx.match[1];
+		if (scope === "cancel") return ctx.editMessageText("OK, nothing was deleted.");
+		const settings = await db.getSettings(env.DB);
+		if (!settings) return;
+		const today = phnomPenhDate(messageTime(ctx));
+		let start = "0000-01-01";
+		let end = "9999-12-31";
+		let what = "ALL your expenses";
+		if (scope === "today") {
+			start = end = today;
+			what = `today's expenses (${today})`;
+		} else if (scope === "month") {
+			const month = await ensureMonth(env.DB, settings, today);
+			start = month.periodStart;
+			end = month.periodEnd;
+			what = `this month's expenses (${start} to ${end})`;
+		}
+		const keyboard = new InlineKeyboard().text("Yes, delete", `clear!:${start}:${end}`).text("Cancel", "clear:cancel");
+		if (scope === "reset") {
+			return ctx.editMessageText(
+				"⚠️ Delete EVERYTHING: all expenses, months and your settings? You will answer the setup questions again. This can't be undone.",
+				{ reply_markup: new InlineKeyboard().text("Yes, delete everything", "clear!:reset").text("Cancel", "clear:cancel") },
+			);
+		}
+		const count = await db.countExpensesBetween(env.DB, start, end);
+		if (count === 0) return ctx.editMessageText(`There's nothing to delete in ${what}.`);
+		return ctx.editMessageText(
+			`⚠️ Delete ${count} expense${count === 1 ? "" : "s"}: ${what}? This can't be undone.`,
+			{ reply_markup: keyboard },
+		);
+	});
+
+	// /clear confirmed.
+	bot.callbackQuery(/^clear!:(?:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})|reset)$/, async (ctx) => {
+		await ctx.answerCallbackQuery();
+		if (!ctx.match[1]) {
+			await db.deleteEverything(env.DB);
+			return ctx.editMessageText("🗑 Everything was deleted. Send /start to set up again.");
+		}
+		const removed = await db.deleteHistoryBetween(env.DB, ctx.match[1], ctx.match[2]!);
+		return ctx.editMessageText(`🗑 Deleted ${removed} expense${removed === 1 ? "" : "s"}.`);
 	});
 
 	// "Use these" from /suggest: apply the suggested goal and limit.

@@ -157,6 +157,37 @@ describe("savings suggestion", () => {
 	});
 });
 
+describe("/clear", () => {
+	it("asks what, then confirms with the exact count, then deletes only that range", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-26T05:00:00Z"));
+		await setUp();
+		await send("lunch 2\ncoffee 1");
+		await send("dinner 5", OWNER, Date.UTC(2026, 11, 25, 5) / 1000); // yesterday, same month
+		await send("/clear");
+		await tap("clear:today");
+		const confirm = sent.at(-1)!;
+		expect(confirm.body.text).toContain("Delete 2 expenses: today's expenses (2026-12-26)");
+		const yes = confirm.body.reply_markup.inline_keyboard[0][0].callback_data;
+		expect(yes).toBe("clear!:2026-12-26:2026-12-26");
+		await tap(yes);
+		expect(lastText()).toContain("🗑 Deleted 2 expenses.");
+		expect(await db.getExpensesOn(env.DB, "2026-12-26")).toEqual([]);
+		expect((await db.getExpensesOn(env.DB, "2026-12-25")).length).toBe(1); // yesterday kept
+	});
+
+	it("Cancel deletes nothing; 'Everything' resets setup", async () => {
+		await setUp();
+		await send("lunch 2");
+		await tap("clear:cancel");
+		expect((await db.getExpensesOn(env.DB, "2026-12-26")).length).toBe(1);
+		await tap("clear:reset");
+		await tap("clear!:reset");
+		expect(await db.getSettings(env.DB)).toBeNull();
+		expect(await db.getExpensesOn(env.DB, "2026-12-26")).toEqual([]);
+	});
+});
+
 describe("commands", () => {
 	it("/today, /month, /limit, /rate", async () => {
 		await setUp();
