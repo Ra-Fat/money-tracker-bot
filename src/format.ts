@@ -1,7 +1,8 @@
 // Turns data into the text the bot sends you.
 // Pure functions: data in, text out. No Telegram here, so it's easy to test.
 
-import type { NewExpense } from "./db";
+import { daysBetween } from "./dates";
+import type { Expense, NewExpense } from "./db";
 import type { Snapshot } from "./ledger";
 import { LEVEL_EMOJI } from "./money";
 import type { Currency } from "./parse";
@@ -96,3 +97,47 @@ export const HELP_TEXT = [
 	"/rate 4100 — change the riel rate",
 	"/setup — answer the setup questions again",
 ].join("\n");
+
+// "2026-12-26" -> "Sat, Dec 26". The date is read as UTC so it never shifts.
+export function prettyDate(date: string): string {
+	return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+		timeZone: "UTC",
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+	});
+}
+
+// /today: every expense today, then the usual status.
+export function formatToday(expenses: Expense[], s: Snapshot): string {
+	const list = expenses.length > 0 ? expenses.map(formatExpenseLine) : ["Nothing logged today yet."];
+	return [`📅 Today, ${prettyDate(s.date)}`, ...list, "", formatStatus(s)].join("\n");
+}
+
+// /month: the money month so far.
+export function formatMonth(s: Snapshot): string {
+	const { month, numbers } = s;
+	const totalDays = daysBetween(month.periodStart, month.periodEnd);
+	const dayNumber = totalDays - s.daysLeft + 1;
+	const lines = [
+		`📆 This month: ${prettyDate(month.periodStart)} – ${prettyDate(month.periodEnd)}`,
+		`Day ${dayNumber} of ${totalDays} · ${s.daysLeft} day${s.daysLeft === 1 ? "" : "s"} left`,
+		"",
+		`Budget: ${usd(month.budgetCents)}${month.isFirst ? " (money you had left)" : " (salary)"}`,
+		`Savings goal: ${usd(month.savingsGoalCents)}`,
+		`Money to spend: ${usd(numbers.spendableCents)}`,
+		"",
+		`Spent: ${usd(s.monthSpentCents)}`,
+		`  • daily: ${usd(s.monthSpentCents - s.monthBigCents)}`,
+		`  • big: ${usd(s.monthBigCents)}`,
+	];
+	if (numbers.overByCents > 0) {
+		lines.push(`⚠️ ${usd(numbers.overByCents)} over your money to spend. It comes out of your savings.`);
+	} else {
+		const perDay = Math.floor(numbers.leftToSpendCents / s.daysLeft);
+		lines.push(`Left to spend: ${usd(numbers.leftToSpendCents)} · about ${usd(perDay)} a day`);
+	}
+	const goal = month.savingsGoalCents > 0 ? (numbers.goalMet ? " ✅ on track for your goal" : " ⚠️ below your goal") : "";
+	lines.push(`Saved so far: ${usd(numbers.savedCents)}${goal}`);
+	return lines.join("\n");
+}

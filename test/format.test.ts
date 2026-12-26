@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatAmount, formatErrors, formatExpenseLine, formatStatus, usd } from "../src/format";
+import { formatAmount, formatErrors, formatExpenseLine, formatMonth, formatStatus, formatToday, prettyDate, usd } from "../src/format";
 import type { Snapshot } from "../src/ledger";
 import { monthNumbers } from "../src/money";
 
@@ -87,5 +87,45 @@ describe("formatErrors", () => {
 
 	it("keeps a single error short", () => {
 		expect(formatErrors(["No amount found"])).toBe("❌ No amount found");
+	});
+});
+
+describe("prettyDate", () => {
+	it("shows weekday, month and day", () => {
+		expect(prettyDate("2026-12-26")).toBe("Sat, Dec 26");
+	});
+});
+
+describe("formatToday", () => {
+	it("says so when nothing is logged", () => {
+		expect(formatToday([], snapshot({ dailySpentCents: 0 }))).toContain("Nothing logged today yet.");
+	});
+
+	it("lists today's expenses", () => {
+		const text = formatToday(
+			[{ id: 1, batchId: "b", localDate: "2026-12-26", createdAt: "", description: "lunch", originalAmount: 8000, currency: "KHR", rielPerDollar: 4000, usdCents: 200, isBig: false }],
+			snapshot(),
+		);
+		expect(text.split("\n").slice(0, 2)).toEqual(["📅 Today, Sat, Dec 26", "• lunch — 8,000៛ ($2.00)"]);
+	});
+});
+
+describe("formatMonth", () => {
+	it("shows the period, the money rules and a per-day amount", () => {
+		const text = formatMonth(snapshot({ monthSpentCents: 15000, monthBigCents: 2500, daysLeft: 30 }));
+		expect(text).toContain("📆 This month: Fri, Dec 25 – Sun, Jan 24");
+		expect(text).toContain("Day 2 of 31 · 30 days left");
+		expect(text).toContain("Money to spend: $400.00");
+		expect(text).toContain("  • daily: $125.00");
+		expect(text).toContain("  • big: $25.00");
+		expect(text).toContain("Left to spend: $250.00 · about $8.33 a day");
+		expect(text).toContain("Saved so far: $350.00 ✅ on track for your goal");
+	});
+
+	it("warns when over budget", () => {
+		const numbers = monthNumbers({ budgetCents: 50000, savingsGoalCents: 10000, spentCents: 45000 });
+		const text = formatMonth(snapshot({ numbers, monthSpentCents: 45000 }));
+		expect(text).toContain("⚠️ $50.00 over your money to spend");
+		expect(text).toContain("⚠️ below your goal");
 	});
 });

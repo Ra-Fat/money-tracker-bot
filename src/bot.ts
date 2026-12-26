@@ -5,7 +5,7 @@ import { Bot, InlineKeyboard, type Api, type Context } from "grammy";
 import { answer, isSetupStep, isStep, looksLikeAnswer, ordinal, question, type Data, type Step } from "./conversation";
 import { periodFor, phnomPenhDate } from "./dates";
 import * as db from "./db";
-import { formatErrors, formatSavedReply, formatStatus, formatUndone, HELP_TEXT, usd } from "./format";
+import { formatErrors, formatMonth, formatSavedReply, formatStatus, formatToday, formatUndone, HELP_TEXT, usd } from "./format";
 import { ensureMonth, getSnapshot, toNewExpenses } from "./ledger";
 import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
 import { parseAmount, parseMessage } from "./parse";
@@ -129,6 +129,23 @@ export function createBot(env: Env): Bot {
 
 	// /setup: answer the setup questions again (expenses are kept).
 	bot.command("setup", (ctx) => startSetup(ctx));
+
+	// /today: today's expenses and status.
+	bot.command("today", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const today = phnomPenhDate(messageTime(ctx));
+		const [expenses, snapshot] = await Promise.all([db.getExpensesOn(env.DB, today), getSnapshot(env.DB, settings, today)]);
+		return ctx.reply(formatToday(expenses, snapshot));
+	});
+
+	// /month: this money month so far.
+	bot.command("month", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const snapshot = await getSnapshot(env.DB, settings, phnomPenhDate(messageTime(ctx)));
+		return ctx.reply(formatMonth(snapshot));
+	});
 
 	// /salary [amount]: show or change the monthly salary.
 	bot.command("salary", async (ctx) => {
