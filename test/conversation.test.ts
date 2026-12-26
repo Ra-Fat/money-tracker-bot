@@ -79,45 +79,27 @@ describe("helpers", () => {
 	});
 });
 
-describe("Help me decide (savings suggestion in setup), one cost at a time", () => {
-	// Feeds answers in order and returns the final result.
-	function walk(step: Step, data: Data, answers: string[]) {
-		let r: ReturnType<typeof answer> = { ok: true, data, next: step };
-		for (const a of answers) {
-			if (!r.ok || !r.next) throw new Error(`stopped before "${a}"`);
-			r = answer(r.next, r.data, a);
-			if (!r.ok) throw new Error(r.error);
-		}
-		return r;
-	}
-
-	it("asks what -> how much -> how often for each cost, then suggests", () => {
+describe("Help me decide: 3 quick questions", () => {
+	it("daily -> fuel a week -> internet & phone a month, then the suggestion", () => {
 		const start = answer("setup:goal", { salaryCents: 50000, payday: 25 }, "suggest");
-		expect(start).toMatchObject({ ok: true, next: "setup:costs" });
-		if (!start.ok) return;
-		expect(question("setup:costs", start.data, "2026-12-26").text).toContain("Cost 1: what do you spend on regularly?");
+		if (!start.ok) throw new Error(start.error);
+		expect(start.next).toBe("setup:costs");
+		expect(question("setup:costs", start.data, "2026-12-26").text).toContain("1/3 How much do you spend in a normal day");
 
-		const afterName = answer("setup:costs", start.data, "food");
-		if (!afterName.ok) throw new Error(afterName.error);
-		expect(question("setup:costs", afterName.data, "2026-12-26").text).toContain("How much do you pay for food each time?");
+		const q1 = answer("setup:costs", start.data, "4");
+		if (!q1.ok) throw new Error(q1.error);
+		const fuelQ = question("setup:costs", q1.data, "2026-12-26");
+		expect(fuelQ.text).toContain("2/3 How much do you spend on fuel in a week?");
+		expect(fuelQ.buttons).toEqual([["No fuel costs", "none"]]);
 
-		const afterAmount = answer("setup:costs", afterName.data, "4");
-		if (!afterAmount.ok) throw new Error(afterAmount.error);
-		const often = question("setup:costs", afterAmount.data, "2026-12-26");
-		expect(often.text).toContain("How often do you pay $4.00 for food?");
-		expect(often.buttons?.map((b) => b[1])).toEqual(["1 day", "2 days", "3 days", "1 week", "1 month"]);
+		const q2 = answer("setup:costs", q1.data, "6");
+		if (!q2.ok) throw new Error(q2.error);
+		expect(question("setup:costs", q2.data, "2026-12-26").text).toContain("3/3 How much do you pay each month for internet and phone");
 
-		const afterEvery = answer("setup:costs", afterAmount.data, "1 day");
-		if (!afterEvery.ok) throw new Error(afterEvery.error);
-		const next = question("setup:costs", afterEvery.data, "2026-12-26");
-		expect(next.text).toContain("✅ Added food: $4.00 a day ≈ $121.67 a month");
-		expect(next.text).toContain("Cost 2:");
-		expect(next.buttons?.map((b) => b[1])).toEqual(["fuel", "internet", "phone", "done"]); // food already used
-
-		const r = walk("setup:costs", afterEvery.data, ["internet", "1", "every week", "fuel", "2.5", "3 days", "done"]);
-		if (!r.ok) return;
+		const r = answer("setup:costs", q2.data, "5");
+		if (!r.ok) throw new Error(r.error);
 		expect(r.next).toBe("setup:goal");
-		expect(r.data).toMatchObject({ suggestedGoalCents: 23000, suggestedLimitCents: 850, payday: 25 });
+		expect(r.data).toMatchObject({ suggestedGoalCents: 23000, suggestedLimitCents: 600, payday: 25 });
 		const q = question("setup:goal", r.data, "2026-12-26");
 		expect(q.text).toContain("✅ Suggested savings goal: $230.00");
 		expect(q.buttons).toEqual([
@@ -127,19 +109,20 @@ describe("Help me decide (savings suggestion in setup), one cost at a time", () 
 		]);
 		const afterGoal = answer("setup:goal", r.data, "230");
 		if (!afterGoal.ok) throw new Error(afterGoal.error);
-		expect(question("setup:limit", afterGoal.data, "2026-12-26").buttons).toEqual([["Use $8.50 a day (suggested)", "8.5"]]);
+		expect(question("setup:limit", afterGoal.data, "2026-12-26").buttons).toEqual([["Use $6.00 a day (suggested)", "6"]]);
 	});
 
-	it("explains mistakes and stays on the same small question", () => {
-		const d = { salaryCents: 50000, costName: "food", costPart: "amount" };
-		expect(answer("setup:costs", d, "a lot")).toMatchObject({ ok: false, error: expect.stringMatching(/just the amount/) });
-		expect(answer("setup:costs", { ...d, costPart: "every", costAmountCents: 400 }, "sometimes")).toMatchObject({ ok: false, error: expect.stringMatching(/How often/) });
-		expect(answer("setup:costs", { salaryCents: 50000 }, "done")).toMatchObject({ ok: false, error: expect.stringMatching(/at least one/) });
+	it("'none' skips fuel and bills; the daily amount is required", () => {
+		let r = answer("setup:costs", { salaryCents: 50000 }, "lots");
+		expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/amount/) });
+		r = answer("setup:costs", { salaryCents: 50000, dailyCents: 400, costPart: "fuel" }, "none");
+		expect(r).toMatchObject({ ok: true, data: { fuelCents: 0, costPart: "bills" } });
+		if (!r.ok) return;
+		const done = answer("setup:costs", r.data, "none");
+		expect(done.ok && done.data.suggestionText).not.toContain("fuel");
 	});
 
-	it("Never mind goes back to question 3; a full line still works as a shortcut", () => {
+	it("Never mind goes back to question 3", () => {
 		expect(answer("setup:costs", { salaryCents: 50000, payday: 25 }, "back")).toMatchObject({ ok: true, next: "setup:goal" });
-		const r = answer("setup:costs", { salaryCents: 50000 }, "fuel 2.5 every 3 days");
-		expect(r.ok && r.data.lastAdded).toContain("✅ Added fuel: $2.50 every 3 days");
 	});
 });

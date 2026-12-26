@@ -11,125 +11,73 @@ import { addDays, periodFor } from "./dates";
 import { formatSuggestion, usd } from "./format";
 import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
 import { parseAmount } from "./parse";
-import { everyLabel, monthlyFromEvery, parseCosts, parseEvery, suggest, type Cost } from "./suggest";
+import { monthlyFromEvery, suggest, type Cost } from "./suggest";
 
-// "Help me decide" asks about your regular costs ONE AT A TIME, in three
-// small questions per cost: what is it -> how much -> how often. The costs
-// collected so far live in data.costs (a JSON list); data.costPart says which
-// of the three questions we're on.
-const MAX_COSTS = 15;
-const QUICK_NAMES: [string, string][] = [
-	["🍚 Food", "food"],
-	["⛽ Fuel", "fuel"],
-	["🌐 Internet", "internet"],
-	["📱 Phone", "phone"],
-];
-const EVERY_BUTTONS: [string, string][] = [
-	["Every day", "1 day"],
-	["Every 2 days", "2 days"],
-	["Every 3 days", "3 days"],
-	["Every week", "1 week"],
-	["Every month", "1 month"],
-];
-
-function costsOf(data: Data): Cost[] {
-	return typeof data.costs === "string" ? (JSON.parse(data.costs) as Cost[]) : [];
-}
+// "Help me decide": three quick questions, asked once each. The answers so
+// far live in data; data.costPart says which question is next.
+//   daily -> how much in a normal day (food, drinks, small things)
+//   fuel  -> fuel per week (or none)
+//   bills -> internet and phone per month (or none)
+type CostPart = "daily" | "fuel" | "bills";
+const NONE_WORDS = new Set(["none", "no", "nothing", "skip", "0"]);
 
 function costsQuestion(step: Step, data: Data): Question {
-	const costs = costsOf(data);
-	const part = data.costPart ?? "name";
-	const name = String(data.costName ?? "");
-	if (part === "amount") {
-		return { text: `How much do you pay for ${name} each time? For example: 4, 2.5 or 8000r` };
-	}
-	if (part === "every") {
-		return { text: `How often do you pay ${usd(num(data, "costAmountCents"))} for ${name}? Tap one, or type for example "every 10 days".`, buttons: EVERY_BUTTONS };
-	}
-	// part === "name"
-	const lines: string[] = [];
-	if (costs.length === 0) {
-		lines.push("💡 Let's list your regular costs, one at a time. I'll use them to suggest how much you can save.", "");
+	const part = (data.costPart ?? "daily") as CostPart;
+	const buttons: [string, string][] = [];
+	let text: string;
+	if (part === "daily") {
+		text = "💡 3 quick questions.\n\n1/3 How much do you spend in a normal day on food, drinks and small things? For example: 4";
+		if (step === "setup:costs") buttons.push(["↩️ Never mind", "back"]);
+	} else if (part === "fuel") {
+		text = "2/3 How much do you spend on fuel in a week? For example: 6";
+		buttons.push(["No fuel costs", "none"]);
 	} else {
-		const total = costs.reduce((sum, c) => sum + c.monthlyCents, 0);
-		lines.push(String(data.lastAdded ?? ""), `So far: ${usd(total)} a month for ${costs.length} cost${costs.length === 1 ? "" : "s"}.`, "");
+		text = "3/3 How much do you pay each month for internet and phone together? For example: 5";
+		buttons.push(["Nothing", "none"]);
 	}
-	lines.push(`Cost ${costs.length + 1}: what do you spend on regularly? Tap one or type a name.`);
-	const used = new Set(costs.map((c) => c.description.toLowerCase()));
-	const buttons = QUICK_NAMES.filter(([, value]) => !used.has(value));
-	if (costs.length > 0) buttons.push(["✅ That's all", "done"]);
-	else if (step === "setup:costs") buttons.push(["↩️ Never mind", "back"]);
 	if (step === "suggest:costs") buttons.push(["Cancel", "cancel"]);
-	return { text: lines.join("\n"), buttons };
+	return { text, buttons };
 }
 
-function addCosts(data: Data, added: Cost[]): Data {
-	const costs = [...costsOf(data), ...added];
-	const last = added.map((c) => `✅ Added ${c.description}: ${usd(c.amountCents)} ${everyLabel(c.every)} ≈ ${usd(c.monthlyCents)} a month`).join("\n");
-	const { costName: _n, costAmountCents: _a, ...rest } = data;
-	return { ...rest, costs: JSON.stringify(costs), costPart: "name", lastAdded: last };
+function cost(description: string, amountCents: number, unit: Cost["every"]["unit"]): Cost {
+	return { description, amountCents, every: { count: 1, unit }, monthlyCents: monthlyFromEvery(amountCents, 1, unit) };
 }
 
 function answerCosts(step: Step, data: Data, text: string): AnswerResult {
-	const rate = num(data, "rate") || DEFAULT_RIEL_PER_DOLLAR;
-	const part = data.costPart ?? "name";
+	const part = (data.costPart ?? "daily") as CostPart;
 	const word = text.trim().toLowerCase();
-	const costs = costsOf(data);
 
-	if (part === "name") {
-		if (word === "back" && step === "setup:costs" && costs.length === 0) {
-			return { ok: true, data: { salaryCents: data.salaryCents!, payday: data.payday! }, next: "setup:goal" };
-		}
-		if (word === "done") {
-			if (costs.length === 0) return { ok: false, error: "Add at least one cost first, for example tap 🍚 Food." };
-			const salaryCents = num(data, "salaryCents");
-			const s = suggest(salaryCents, costs);
-			const withSuggestion: Data = {
-				salaryCents,
-				...(data.payday !== undefined ? { payday: data.payday } : {}),
-				...(data.rate !== undefined ? { rate: data.rate } : {}),
-				suggestionText: formatSuggestion(s, salaryCents),
-				suggestedGoalCents: s.suggestedGoalCents,
-				ruleGoalCents: s.ruleGoalCents,
-				suggestedLimitCents: s.suggestedLimitCents,
-				freeCents: s.freeCents,
-			};
-			// In setup, go back to the savings question (now showing the suggestion).
-			// From /suggest, we're done: bot.ts shows it with "Use these" buttons.
-			return { ok: true, data: withSuggestion, next: step === "setup:costs" ? "setup:goal" : null };
-		}
-		if (costs.length >= MAX_COSTS) return { ok: false, error: `That's ${MAX_COSTS} costs, the most I take. Tap ✅ That's all.` };
-		// Shortcut: a whole cost typed at once ("fuel 2.5 every 3 days"), or several.
-		if (/\d/.test(text)) {
-			const parsed = parseCosts(text, rate);
-			if (parsed.ok) return { ok: true, data: addCosts(data, parsed.costs.slice(0, MAX_COSTS - costs.length)), next: step };
-		}
-		const name = text.trim().replace(/\s+/g, " ");
-		if (name.length === 0 || name.length > 40 || /^\d/.test(name)) {
-			return { ok: false, error: "Please type a short name for the cost, for example: food" };
-		}
-		return { ok: true, data: { ...data, costName: name, costPart: "amount" }, next: step };
+	if (part === "daily" && word === "back" && step === "setup:costs") {
+		return { ok: true, data: { salaryCents: data.salaryCents!, payday: data.payday! }, next: "setup:goal" };
 	}
-
-	if (part === "amount") {
-		const parsed = parseAmount(text, false);
-		if (!parsed.ok) return { ok: false, error: "Please send just the amount, for example: 4, 2.5 or 8000r" };
-		const cents = toUsdCents(parsed.amount, parsed.currency, rate);
-		if (cents <= 0) return { ok: false, error: "That's less than one cent. Please send a bigger amount." };
-		return { ok: true, data: { ...data, costAmountCents: cents, costPart: "every" }, next: step };
+	let cents = 0;
+	if (!(part !== "daily" && NONE_WORDS.has(word))) {
+		const r = readCents(text, false);
+		if (!r.ok) return { ok: false, error: part === "daily" ? "Please send an amount, for example: 4" : "Please send an amount, for example: 5, or tap the button." };
+		cents = r.cents;
 	}
+	if (part === "daily") return { ok: true, data: { ...data, dailyCents: cents, costPart: "fuel" }, next: step };
+	if (part === "fuel") return { ok: true, data: { ...data, fuelCents: cents, costPart: "bills" }, next: step };
 
-	// part === "every"
-	const every = parseEvery(text);
-	if (!every) return { ok: false, error: 'How often? Tap a button, or type for example "every 10 days" or "every 2 weeks".' };
-	const amountCents = num(data, "costAmountCents");
-	const cost: Cost = {
-		description: String(data.costName),
-		amountCents,
-		every,
-		monthlyCents: monthlyFromEvery(amountCents, every.count, every.unit),
+	// Last answer: build the costs and the suggestion.
+	const costs = [cost("food & daily things", num(data, "dailyCents"), "day")];
+	if (num(data, "fuelCents") > 0) costs.push(cost("fuel", num(data, "fuelCents"), "week"));
+	if (cents > 0) costs.push(cost("internet & phone", cents, "month"));
+	const salaryCents = num(data, "salaryCents");
+	const s = suggest(salaryCents, costs);
+	const withSuggestion: Data = {
+		salaryCents,
+		...(data.payday !== undefined ? { payday: data.payday } : {}),
+		...(data.rate !== undefined ? { rate: data.rate } : {}),
+		suggestionText: formatSuggestion(s, salaryCents),
+		suggestedGoalCents: s.suggestedGoalCents,
+		ruleGoalCents: s.ruleGoalCents,
+		suggestedLimitCents: s.suggestedLimitCents,
+		freeCents: s.freeCents,
 	};
-	return { ok: true, data: addCosts(data, [cost]), next: step };
+	// In setup, go back to the savings question (now showing the suggestion).
+	// From /suggest, we're done: bot.ts shows it with "Use these" buttons.
+	return { ok: true, data: withSuggestion, next: step === "setup:costs" ? "setup:goal" : null };
 }
 
 export type Step =

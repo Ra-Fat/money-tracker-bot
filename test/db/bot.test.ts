@@ -125,21 +125,14 @@ describe("savings suggestion", () => {
 		await send("500");
 		await send("25");
 		await tap("conv:suggest");
-		await tap("conv:food");
 		await send("4");
-		await tap("conv:1 day");
-		await send("internet");
-		await send("1");
-		await tap("conv:1 week");
-		await tap("conv:fuel");
-		await send("2.5");
-		await tap("conv:3 days");
-		await tap("conv:done");
+		await send("6");
+		await send("5");
 		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
 		await tap("conv:230");
-		await tap("conv:8.5");
+		await tap("conv:6");
 		await send("300");
-		expect(await db.getSettings(env.DB)).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 850 });
+		expect(await db.getSettings(env.DB)).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 600 });
 	});
 
 	it("/suggest then 'Use these' updates the goal and limit; costs aren't saved as expenses", async () => {
@@ -150,10 +143,9 @@ describe("savings suggestion", () => {
 		await runScheduled(CRONS.payday, Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
 		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
-		await tap("conv:food");
 		await send("4", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
-		await tap("conv:1 day");
-		await tap("conv:done");
+		await tap("conv:none");
+		await tap("conv:none");
 		const reply = sent.at(-1)!;
 		const apply = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
 		expect(apply).toMatch(/^apply:\d+:\d+$/);
