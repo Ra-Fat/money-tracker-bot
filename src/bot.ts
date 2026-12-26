@@ -3,7 +3,7 @@
 
 import { Bot, InlineKeyboard, InputFile, type Api, type Context } from "grammy";
 import { answer, isSetupStep, isStep, looksLikeAnswer, ordinal, question, type Data, type Step } from "./conversation";
-import { periodFor, phnomPenhDate } from "./dates";
+import { daysBetween, periodFor, phnomPenhDate } from "./dates";
 import * as db from "./db";
 import { formatErrors, formatMonth, formatSavedReply, formatStatus, formatToday, formatUndone, HELP_TEXT, usd } from "./format";
 import { buildBill, ensureMonth, getPreviousMonth, getSnapshot, toNewExpenses } from "./ledger";
@@ -97,13 +97,16 @@ export function createBot(env: Env): Bot {
 			dailyLimitCents: Number(data.dailyLimitCents),
 			rielPerDollar: DEFAULT_RIEL_PER_DOLLAR,
 		};
-		// The first month is special: its budget is the money you have left
-		// until payday, and the savings goal starts from your next payday.
+		// The first month is special: it starts mid-month, so its budget is your
+		// daily limit for each day left until payday, and the savings goal
+		// starts from your next payday. (leftCents only exists for a setup that
+		// was answering the old "money left" question during the update.)
 		const period = periodFor(today, settings.payday);
+		const daysLeft = daysBetween(today, period.end);
 		const firstMonth: db.Month = {
 			periodStart: period.start,
 			periodEnd: period.end,
-			budgetCents: Number(data.leftCents),
+			budgetCents: data.leftCents !== undefined ? Number(data.leftCents) : settings.dailyLimitCents * daysLeft,
 			savingsGoalCents: 0,
 			isFirst: true,
 		};
@@ -120,7 +123,9 @@ export function createBot(env: Env): Bot {
 					? `Savings goal: ${usd(settings.savingsGoalCents)} a month (from your next payday)`
 					: "Savings goal: none",
 				`Daily limit: ${usd(settings.dailyLimitCents)}`,
-				`Until ${period.end}: ${usd(firstMonth.budgetCents)} to spend`,
+				data.leftCents !== undefined
+					? `Until ${period.end}: ${usd(firstMonth.budgetCents)} to spend`
+					: `Until ${period.end}: ${usd(firstMonth.budgetCents)} to spend (${usd(settings.dailyLimitCents)} × ${daysLeft} day${daysLeft === 1 ? "" : "s"})`,
 				"",
 				"Now just send what you spend, for example: lunch 8000r",
 			].join("\n"),

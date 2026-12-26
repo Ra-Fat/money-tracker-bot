@@ -134,9 +134,9 @@ export function ordinal(n: number): string {
 export function question(step: Step, data: Data, today: string): Question {
 	switch (step) {
 		case "setup:salary":
-			return { text: "Let's set up your money tracker (5 quick questions).\n\n1/5 What is your monthly salary? Example: 500" };
+			return { text: "Let's set up your money tracker (4 quick questions).\n\n1/4 What is your monthly salary? Example: 500" };
 		case "setup:payday":
-			return { text: "2/5 Which day of the month do you get paid? Send a number from 1 to 31." };
+			return { text: "2/4 Which day of the month do you get paid? Send a number from 1 to 31." };
 		case "setup:goal": {
 			// After "Help me decide", the question shows the suggestion and offers it.
 			if (data.suggestionText) {
@@ -147,12 +147,12 @@ export function question(step: Step, data: Data, today: string): Question {
 				if (rule > 0 && rule !== goal && rule <= num(data, "freeCents")) buttons.push([`Save ${usd(rule)} (20% rule)`, String(rule / 100)]);
 				buttons.push(["Skip (no savings goal)", "skip"]);
 				return {
-					text: `${data.suggestionText}\n\n3/5 How much do you want to save each month? Tap one, or type your own amount.`,
+					text: `${data.suggestionText}\n\n3/4 How much do you want to save each month? Tap one, or type your own amount.`,
 					buttons,
 				};
 			}
 			return {
-				text: "3/5 How much do you want to save each month? Send an amount, or tap a button.",
+				text: "3/4 How much do you want to save each month? Send an amount, or tap a button.",
 				buttons: [
 					["💡 Help me decide", "suggest"],
 					["Skip (no savings goal)", "skip"],
@@ -165,9 +165,11 @@ export function question(step: Step, data: Data, today: string): Question {
 		case "setup:limit": {
 			const limit = num(data, "suggestedLimitCents");
 			return limit > 0
-				? { text: "4/5 What is your daily spending limit? Tap the suggestion or type your own.", buttons: [[`Use ${usd(limit)} a day (suggested)`, String(limit / 100)]] }
-				: { text: "4/5 What is your daily spending limit? Example: 10" };
+				? { text: "4/4 Last one: what is your daily spending limit? Tap the suggestion or type your own.", buttons: [[`Use ${usd(limit)} a day (suggested)`, String(limit / 100)]] }
+				: { text: "4/4 Last one: what is your daily spending limit? Example: 10" };
 		}
+		// No longer asked (removed 2026-12-26). Kept only so a setup that was
+		// waiting on this question when the update went live can still finish.
 		case "setup:left": {
 			const nextPayday = addDays(periodFor(today, num(data, "payday")).end, 1);
 			return {
@@ -218,7 +220,7 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 		case "setup:limit": {
 			const r = readCents(text, false);
 			if (!r.ok) return r;
-			return { ok: true, data: { ...data, dailyLimitCents: r.cents }, next: "setup:left" };
+			return { ok: true, data: { ...data, dailyLimitCents: r.cents }, next: null }; // last question
 		}
 		case "setup:left": {
 			const r = readCents(text, true);

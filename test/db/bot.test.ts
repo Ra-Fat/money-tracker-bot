@@ -64,7 +64,7 @@ const lastText = () => [...sent].reverse().find((c) => c.method === "sendMessage
 
 async function setUp() {
 	await send("/start");
-	for (const answer of ["500", "25", "100", "10", "300"]) await send(answer);
+	for (const answer of ["500", "25", "100", "10"]) await send(answer);
 }
 
 describe("setup, expenses and Undo", () => {
@@ -73,9 +73,10 @@ describe("setup, expenses and Undo", () => {
 		expect(sent).toEqual([]);
 	});
 
-	it("asks the 5 questions and saves settings + the first month", async () => {
+	it("asks the 4 questions and saves settings + the first month (limit × days left)", async () => {
 		await setUp();
 		expect(lastText()).toContain("✅ All set!");
+		expect(lastText()).toContain("$300.00 to spend ($10.00 × 30 days)"); // Dec 26 to Jan 24
 		expect(await db.getSettings(env.DB)).toMatchObject({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
 		expect(await db.getMonth(env.DB, "2026-12-25")).toMatchObject({ budgetCents: 30000, savingsGoalCents: 0, isFirst: true });
 		expect(await db.getConversation(env.DB)).toBeNull();
@@ -86,7 +87,7 @@ describe("setup, expenses and Undo", () => {
 		await send("500");
 		await send("25");
 		await tap("conv:skip");
-		expect(lastText()).toContain("4/5");
+		expect(lastText()).toContain("4/4");
 	});
 
 	it("saves a multi-line message, shows status and Undo, and undoes it", async () => {
@@ -131,7 +132,6 @@ describe("savings suggestion", () => {
 		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
 		await tap("conv:230");
 		await tap("conv:6");
-		await send("300");
 		expect(await db.getSettings(env.DB)).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 600 });
 	});
 

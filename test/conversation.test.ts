@@ -15,15 +15,15 @@ function run(start: Step, answers: string[], data: Data = {}) {
 }
 
 describe("setup questions", () => {
-	it("walks through all 5 questions and collects the answers", () => {
-		const { step, data } = run("setup:salary", ["500", "25", "100", "10", "300"]);
-		expect(step).toBeNull(); // finished
-		expect(data).toEqual({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000, leftCents: 30000 });
+	it("walks through all 4 questions and collects the answers", () => {
+		const { step, data } = run("setup:salary", ["500", "25", "100", "10"]);
+		expect(step).toBeNull(); // finished after the daily limit
+		expect(data).toEqual({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
 	});
 
 	it("accepts riel answers (at 4,000៛ = $1) and Skip for the goal", () => {
-		const { data } = run("setup:salary", ["2,000,000r", "1", "skip", "40,000r", "0"]);
-		expect(data).toEqual({ salaryCents: 50000, payday: 1, savingsGoalCents: 0, dailyLimitCents: 1000, leftCents: 0 });
+		const { data } = run("setup:salary", ["2,000,000r", "1", "skip", "40,000r"]);
+		expect(data).toEqual({ salaryCents: 50000, payday: 1, savingsGoalCents: 0, dailyLimitCents: 1000 });
 	});
 
 	it("rejects bad answers and stays on the same question", () => {
@@ -35,9 +35,8 @@ describe("setup questions", () => {
 		expect(answer("setup:limit", {}, "0")).toMatchObject({ ok: false });
 	});
 
-	it("the last question names the next payday date", () => {
-		expect(question("setup:left", { payday: 25 }, "2026-12-26").text).toContain("2027-01-25");
-		expect(question("setup:left", { payday: 25 }, "2026-12-20").text).toContain("2026-12-25");
+	it("the old 'money left' question still finishes a setup that was waiting on it", () => {
+		expect(answer("setup:left", { dailyLimitCents: 1000 }, "40")).toMatchObject({ ok: true, next: null, data: { leftCents: 4000 } });
 	});
 });
 
