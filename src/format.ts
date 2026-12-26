@@ -6,6 +6,7 @@ import type { Expense, NewExpense } from "./db";
 import type { Snapshot } from "./ledger";
 import { LEVEL_EMOJI } from "./money";
 import type { Currency } from "./parse";
+import { everyLabel, type Suggestion } from "./suggest";
 
 // 1234567 -> "1,234,567". Adds a comma before every group of 3 digits
 // counted from the right. (\B = "not at the start", (?=(\d{3})+$) = "followed
@@ -95,6 +96,8 @@ export const HELP_TEXT = [
 	"/save 100 — change your savings goal (0 = none)",
 	"/limit 12 — change your daily limit",
 	"/rate 4100 — change the riel rate",
+	"/suggest — suggest a savings goal and daily limit from your costs",
+	"/cancel — stop answering a question",
 	"/setup — answer the setup questions again",
 ].join("\n");
 
@@ -187,5 +190,35 @@ export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyI
 	}
 	if (totalSavedCents !== undefined) lines.push(`🏦 Total saved since you started: ${usd(totalSavedCents)}`);
 	lines.push("", "Payday is tomorrow! I'll ask about your new salary at 8:00 AM.");
+	return lines.join("\n");
+}
+
+// "Help me decide": the breakdown and the suggestion.
+export function formatSuggestion(s: Suggestion, salaryCents: number): string {
+	const lines = ["💡 Your regular costs in an average month:"];
+	for (const c of s.costs) {
+		lines.push(`• ${c.description} ${usd(c.amountCents)} ${everyLabel(c.every)} → ${usd(c.monthlyCents)}`);
+	}
+	lines.push(
+		`Total ${usd(s.totalMonthlyCents)} + 10% for surprises ${usd(s.bufferCents)} = ${usd(s.totalMonthlyCents + s.bufferCents)}`,
+	);
+	if (s.freeCents <= 0) {
+		lines.push(
+			"",
+			`⚠️ These costs are more than your salary (${usd(salaryCents)}), so I suggest no savings goal for now.`,
+			"Try lowering a cost, then ask again with /suggest.",
+		);
+	} else {
+		lines.push(
+			`Salary ${usd(salaryCents)} − that = ${usd(s.freeCents)} free`,
+			"",
+			`✅ Suggested savings goal: ${usd(s.suggestedGoalCents)} a month`,
+			"   (70% of your free money; the rest is room for unplanned spending)",
+		);
+		if (s.ruleGoalCents <= s.freeCents && s.ruleGoalCents !== s.suggestedGoalCents) {
+			lines.push(`   A common rule is saving 20% of income: ${usd(s.ruleGoalCents)}`);
+		}
+	}
+	lines.push(`✅ Suggested daily limit: ${usd(s.suggestedLimitCents)}`);
 	return lines.join("\n");
 }

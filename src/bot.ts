@@ -55,6 +55,11 @@ export function createBot(env: Env): Bot {
 	// Applies one answer to the question we're waiting for.
 	async function handleAnswer(ctx: Context, step: Step, data: Data, text: string): Promise<void> {
 		const today = phnomPenhDate(messageTime(ctx));
+		if (text.trim().toLowerCase() === "cancel" && !isSetupStep(step)) {
+			await db.clearConversation(env.DB);
+			await ctx.reply("Cancelled.");
+			return;
+		}
 		const result = answer(step, data, text);
 		if (!result.ok) {
 			await ctx.reply(`❌ ${result.error}`);
@@ -67,7 +72,20 @@ export function createBot(env: Env): Bot {
 		// The last answer: finish the setup or the payday questions.
 		await db.clearConversation(env.DB);
 		if (isSetupStep(step)) await finishSetup(ctx, result.data, today);
+		else if (step === "suggest:costs") await finishSuggest(ctx, result.data);
 		else await finishPayday(ctx, result.data, today);
+	}
+
+	// /suggest finished: show the suggestion with a button to apply it.
+	async function finishSuggest(ctx: Context, data: Data): Promise<void> {
+		const goal = Number(data.suggestedGoalCents);
+		const limit = Number(data.suggestedLimitCents);
+		await ctx.reply(String(data.suggestionText), {
+			reply_markup: new InlineKeyboard()
+				.text(`Use these: save ${usd(goal)}, limit ${usd(limit)}`, `apply:${goal}:${limit}`)
+				.row()
+				.text("No thanks", "apply:no"),
+		});
 	}
 
 	async function finishSetup(ctx: Context, data: Data, today: string): Promise<void> {
@@ -134,6 +152,27 @@ export function createBot(env: Env): Bot {
 
 	// /setup: answer the setup questions again (expenses are kept).
 	bot.command("setup", (ctx) => startSetup(ctx));
+
+	// /suggest: get a suggested savings goal and daily limit from your costs.
+	bot.command("suggest", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		return ask(ctx.api, ctx.chat!.id, env, "suggest:costs", {
+			salaryCents: settings.salaryCents,
+			rate: settings.rielPerDollar,
+		}, phnomPenhDate(messageTime(ctx)));
+	});
+
+	// /cancel: stop answering an open question (not the first setup).
+	bot.command("cancel", async (ctx) => {
+		const conv = await db.getConversation(env.DB);
+		if (!conv) return ctx.reply("There's nothing to cancel.");
+		if (isSetupStep(conv.step) && !(await db.getSettings(env.DB))) {
+			return ctx.reply("Setup has to be finished before the bot can work. Send /start to begin again.");
+		}
+		await db.clearConversation(env.DB);
+		return ctx.reply("Cancelled.");
+	});
 
 	// /today: today's expenses and status.
 	bot.command("today", async (ctx) => {
@@ -242,8 +281,10 @@ export function createBot(env: Env): Bot {
 		// Waiting for an answer?
 		const conv = await db.getConversation(env.DB);
 		if (conv && isStep(conv.step)) {
-			// During setup, every message is an answer.
-			if (isSetupStep(conv.step)) return handleAnswer(ctx, conv.step, conv.data as Data, text);
+			// During setup and /suggest, every message is an answer.
+			if (isSetupStep(conv.step) || conv.step === "suggest:costs") {
+				return handleAnswer(ctx, conv.step, conv.data as Data, text);
+			}
 			// During the payday questions, amounts are answers; anything else
 			// (like "lunch 3") is still saved as an expense.
 			if (looksLikeAnswer(text)) return handleAnswer(ctx, conv.step, conv.data as Data, text);
@@ -297,6 +338,29 @@ export function createBot(env: Env): Bot {
 		await db.markNoSpend(env.DB, date, new Date().toISOString());
 		await ctx.answerCallbackQuery({ text: "Nice!" });
 		return ctx.editMessageText("🙌 Marked as a no-spend day. Your streak continues!");
+	});
+
+	// "Use these" from /suggest: apply the suggested goal and limit.
+	bot.callbackQuery(/^apply:(?:(\d+):(\d+)|no)$/, async (ctx) => {
+		await ctx.answerCallbackQuery();
+		await ctx.editMessageReplyMarkup(); // remove the buttons
+		if (!ctx.match[1]) return ctx.reply("OK, nothing changed.");
+		const settings = await db.getSettings(env.DB);
+		if (!settings) return;
+		const goal = Number(ctx.match[1]);
+		const limit = Number(ctx.match[2]);
+		const today = phnomPenhDate(messageTime(ctx));
+		const month = await ensureMonth(env.DB, settings, today);
+		await db.updateSetting(env.DB, "savingsGoalCents", goal);
+		await db.updateSetting(env.DB, "dailyLimitCents", limit);
+		let note = "";
+		if (month.isFirst || goal > month.budgetCents) {
+			note = "\nThe savings goal starts from your next payday.";
+		} else {
+			await db.saveMonth(env.DB, { ...month, savingsGoalCents: goal });
+		}
+		const snapshot = await getSnapshot(env.DB, { ...settings, dailyLimitCents: limit }, today);
+		return ctx.reply(`✅ Savings goal ${usd(goal)}, daily limit ${usd(limit)}.${note}\n\n${formatStatus(snapshot)}`);
 	});
 
 	// Question buttons (Skip, Same, ...): treated exactly like typing the answer.

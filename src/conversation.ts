@@ -8,18 +8,33 @@
 // path is easy to test. bot.ts does the saving.
 
 import { addDays, periodFor } from "./dates";
-import { usd } from "./format";
+import { formatErrors, formatSuggestion, usd } from "./format";
 import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
 import { parseAmount } from "./parse";
+import { parseCosts, suggest } from "./suggest";
+
+// The question that asks for your regular costs (setup and /suggest).
+const COSTS_QUESTION = [
+	"Tell me your regular costs and how often you pay them, one per line. For example:",
+	"",
+	"food 4 a day",
+	"internet 1 a week",
+	"fuel 2.5 every 3 days",
+	"phone 20,000r a month",
+	"",
+	"Send them all in one message.",
+].join("\n");
 
 export type Step =
 	| "setup:salary"
 	| "setup:payday"
 	| "setup:goal"
+	| "setup:costs"
 	| "setup:limit"
 	| "setup:left"
 	| "payday:salary"
-	| "payday:goal";
+	| "payday:goal"
+	| "suggest:costs";
 
 export type Data = Record<string, number | string>;
 
@@ -67,13 +82,38 @@ export function question(step: Step, data: Data, today: string): Question {
 			return { text: "Let's set up your money tracker (5 quick questions).\n\n1/5 What is your monthly salary? Example: 500" };
 		case "setup:payday":
 			return { text: "2/5 Which day of the month do you get paid? Send a number from 1 to 31." };
-		case "setup:goal":
+		case "setup:goal": {
+			// After "Help me decide", the question shows the suggestion and offers it.
+			if (data.suggestionText) {
+				const buttons: [string, string][] = [];
+				const goal = num(data, "suggestedGoalCents");
+				const rule = num(data, "ruleGoalCents");
+				if (goal > 0) buttons.push([`Save ${usd(goal)} (suggested)`, String(goal / 100)]);
+				if (rule > 0 && rule !== goal && rule <= num(data, "freeCents")) buttons.push([`Save ${usd(rule)} (20% rule)`, String(rule / 100)]);
+				buttons.push(["Skip (no savings goal)", "skip"]);
+				return {
+					text: `${data.suggestionText}\n\n3/5 How much do you want to save each month? Tap one, or type your own amount.`,
+					buttons,
+				};
+			}
 			return {
-				text: "3/5 How much do you want to save each month? Send an amount, or tap Skip.",
-				buttons: [["Skip (no savings goal)", "skip"]],
+				text: "3/5 How much do you want to save each month? Send an amount, or tap a button.",
+				buttons: [
+					["💡 Help me decide", "suggest"],
+					["Skip (no savings goal)", "skip"],
+				],
 			};
-		case "setup:limit":
-			return { text: "4/5 What is your daily spending limit? Example: 10" };
+		}
+		case "setup:costs":
+			return { text: COSTS_QUESTION };
+		case "suggest:costs":
+			return { text: COSTS_QUESTION, buttons: [["Cancel", "cancel"]] };
+		case "setup:limit": {
+			const limit = num(data, "suggestedLimitCents");
+			return limit > 0
+				? { text: "4/5 What is your daily spending limit? Tap the suggestion or type your own.", buttons: [[`Use ${usd(limit)} a day (suggested)`, String(limit / 100)]] }
+				: { text: "4/5 What is your daily spending limit? Example: 10" };
+		}
 		case "setup:left": {
 			const nextPayday = addDays(periodFor(today, num(data, "payday")).end, 1);
 			return {
@@ -113,9 +153,28 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 			return { ok: true, data: { ...data, payday: day }, next: "setup:goal" };
 		}
 		case "setup:goal": {
+			if (text.trim().toLowerCase() === "suggest") return { ok: true, data, next: "setup:costs" };
 			const goal = readGoal(text, num(data, "salaryCents"));
 			if (!goal.ok) return goal;
 			return { ok: true, data: { ...data, savingsGoalCents: goal.cents }, next: "setup:limit" };
+		}
+		case "setup:costs":
+		case "suggest:costs": {
+			const parsed = parseCosts(text, num(data, "rate") || DEFAULT_RIEL_PER_DOLLAR);
+			if (!parsed.ok) return { ok: false, error: formatErrors(parsed.errors).replace(/^❌ /, "") };
+			const salaryCents = num(data, "salaryCents");
+			const s = suggest(salaryCents, parsed.costs);
+			const withSuggestion: Data = {
+				...data,
+				suggestionText: formatSuggestion(s, salaryCents),
+				suggestedGoalCents: s.suggestedGoalCents,
+				ruleGoalCents: s.ruleGoalCents,
+				suggestedLimitCents: s.suggestedLimitCents,
+				freeCents: s.freeCents,
+			};
+			// In setup, go back to the savings question (now showing the suggestion).
+			// From /suggest, we're done: bot.ts shows it with "Use these" buttons.
+			return { ok: true, data: withSuggestion, next: step === "setup:costs" ? "setup:goal" : null };
 		}
 		case "setup:limit": {
 			const r = readCents(text, false);
@@ -176,9 +235,11 @@ export function isStep(step: string): step is Step {
 		"setup:salary",
 		"setup:payday",
 		"setup:goal",
+		"setup:costs",
 		"setup:limit",
 		"setup:left",
 		"payday:salary",
 		"payday:goal",
+		"suggest:costs",
 	].includes(step);
 }

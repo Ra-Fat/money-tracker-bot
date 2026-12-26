@@ -78,3 +78,31 @@ describe("helpers", () => {
 		]);
 	});
 });
+
+describe("Help me decide (savings suggestion in setup)", () => {
+	it("goes to the costs question, then back to question 3 showing the suggestion", () => {
+		let r = answer("setup:goal", { salaryCents: 50000 }, "suggest");
+		expect(r).toMatchObject({ ok: true, next: "setup:costs" });
+		r = answer("setup:costs", { salaryCents: 50000 }, "food 4 a day\ninternet 1 a week\nfuel 2.5 every 3 days");
+		if (!r.ok) throw new Error(r.error);
+		expect(r.next).toBe("setup:goal");
+		expect(r.data).toMatchObject({ suggestedGoalCents: 23000, suggestedLimitCents: 850 });
+
+		const q = question("setup:goal", r.data, "2026-12-26");
+		expect(q.text).toContain("✅ Suggested savings goal: $230.00");
+		expect(q.buttons).toEqual([
+			["Save $230.00 (suggested)", "230"],
+			["Save $100.00 (20% rule)", "100"],
+			["Skip (no savings goal)", "skip"],
+		]);
+
+		// Tap "Save $230" -> the limit question offers the suggested limit.
+		const afterGoal = answer("setup:goal", r.data, "230");
+		if (!afterGoal.ok) throw new Error(afterGoal.error);
+		expect(question("setup:limit", afterGoal.data, "2026-12-26").buttons).toEqual([["Use $8.50 a day (suggested)", "8.5"]]);
+	});
+
+	it("shows cost errors and stays on the costs question", () => {
+		expect(answer("setup:costs", { salaryCents: 50000 }, "food 4")).toMatchObject({ ok: false, error: expect.stringMatching(/How often/) });
+	});
+});

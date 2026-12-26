@@ -23,7 +23,10 @@ beforeEach(() => {
 		return new Response(JSON.stringify({ ok: true, result }), { headers: { "content-type": "application/json" } });
 	});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.useRealTimers();
+});
 
 const OWNER = 1; // test OWNER_ID from vitest.config.ts
 let updateId = 0;
@@ -107,6 +110,50 @@ describe("setup, expenses and Undo", () => {
 		await setUp();
 		await send("breakfast 2", OWNER, Date.UTC(2026, 11, 26, 23, 30) / 1000); // Dec 27, 6:30 AM PP
 		expect((await db.getExpensesOn(env.DB, "2026-12-27")).length).toBe(1);
+	});
+});
+
+describe("savings suggestion", () => {
+	it("setup: Help me decide -> costs -> suggested goal and limit buttons", async () => {
+		await send("/start");
+		await send("500");
+		await send("25");
+		await tap("conv:suggest");
+		await send("food 4 a day\ninternet 1 a week\nfuel 2.5 every 3 days");
+		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
+		await tap("conv:230");
+		await tap("conv:8.5");
+		await send("300");
+		expect(await db.getSettings(env.DB)).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 850 });
+	});
+
+	it("/suggest then 'Use these' updates the goal and limit; costs aren't saved as expenses", async () => {
+		// Button taps use the real clock, so pretend "now" is Jan 25, 2027 (payday).
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2027-01-25T02:00:00Z"));
+		await setUp();
+		await runScheduled(CRONS.payday, Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
+		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await send("food 4 a day", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		const reply = sent.at(-1)!;
+		const apply = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
+		expect(apply).toMatch(/^apply:\d+:\d+$/);
+		expect(await db.getExpensesOn(env.DB, "2027-01-25")).toEqual([]);
+		await tap(apply);
+		const settings = await db.getSettings(env.DB);
+		expect(settings!.savingsGoalCents).toBe(Number(apply.split(":")[1]));
+		expect((await db.getMonth(env.DB, "2027-01-25"))!.savingsGoalCents).toBe(settings!.savingsGoalCents);
+		vi.useRealTimers();
+	});
+
+	it("Cancel on /suggest returns to normal", async () => {
+		await setUp();
+		await send("/suggest");
+		await tap("conv:cancel");
+		expect(await db.getConversation(env.DB)).toBeNull();
+		await send("lunch 2");
+		expect(lastText()).toContain("✅ Saved");
 	});
 });
 
