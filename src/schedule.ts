@@ -5,12 +5,12 @@
 //   11:59 PM Phnom Penh = 16:59 UTC
 //   8:00 AM  Phnom Penh = 01:00 UTC
 
-import { Bot, InlineKeyboard } from "grammy";
+import { Bot, InlineKeyboard, InputFile } from "grammy";
 import { ask } from "./bot";
 import { isDayBeforePayday, isPayday, phnomPenhDate } from "./dates";
 import * as db from "./db";
 import { formatNightly, REMINDER_TEXT } from "./format";
-import { ensureMonth, getSnapshot, getStreak, getTotalSaved } from "./ledger";
+import { buildBill, ensureMonth, getSnapshot, getStreak, getTotalSaved } from "./ledger";
 
 export const CRONS = {
 	reminder: "0 14 * * *",
@@ -43,8 +43,14 @@ export async function runScheduled(cron: string, scheduledTime: number, env: Env
 				getSnapshot(env.DB, settings, today),
 				getStreak(env.DB, settings, today),
 			]);
-			const totalSavedCents = isDayBeforePayday(today, settings.payday) ? await getTotalSaved(env.DB) : undefined;
+			const lastDay = isDayBeforePayday(today, settings.payday);
+			const totalSavedCents = lastDay ? await getTotalSaved(env.DB) : undefined;
 			await api.sendMessage(chatId, formatNightly({ snapshot, streak, totalSavedCents }));
+			// Last day of the money month: attach the monthly bill as a PDF.
+			if (lastDay) {
+				const { bytes, fileName } = await buildBill(env.DB, settings, snapshot.month, today);
+				await api.sendDocument(chatId, new InputFile(bytes, fileName), { caption: "📄 Your monthly bill" });
+			}
 			return;
 		}
 		case CRONS.payday: {

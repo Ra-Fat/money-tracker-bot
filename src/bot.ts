@@ -1,12 +1,13 @@
 // The bot's rules: what to do with each kind of message or button press.
 // index.ts creates the bot with createBot() after the security gates pass.
 
-import { Bot, InlineKeyboard, type Api, type Context } from "grammy";
+import { Bot, InlineKeyboard, InputFile, type Api, type Context } from "grammy";
 import { answer, isSetupStep, isStep, looksLikeAnswer, ordinal, question, type Data, type Step } from "./conversation";
 import { periodFor, phnomPenhDate } from "./dates";
 import * as db from "./db";
 import { formatErrors, formatMonth, formatSavedReply, formatStatus, formatToday, formatUndone, HELP_TEXT, usd } from "./format";
-import { ensureMonth, getSnapshot, toNewExpenses } from "./ledger";
+import { buildBill, ensureMonth, getPreviousMonth, getSnapshot, toNewExpenses } from "./ledger";
+import { verdict } from "./report";
 import { DEFAULT_RIEL_PER_DOLLAR, toUsdCents } from "./money";
 import { parseAmount, parseMessage } from "./parse";
 
@@ -186,6 +187,19 @@ export function createBot(env: Env): Bot {
 				.text("Everything (start over)", "clear:reset").row()
 				.text("Cancel", "clear:cancel"),
 		});
+	});
+
+	// /bill: this month so far as a PDF. "/bill last": last month's.
+	bot.command("bill", async (ctx) => {
+		const settings = await requireSettings(ctx);
+		if (!settings) return;
+		const today = phnomPenhDate(messageTime(ctx));
+		const wantLast = ctx.match.trim().toLowerCase() === "last";
+		const month = wantLast ? await getPreviousMonth(env.DB, settings, today) : await ensureMonth(env.DB, settings, today);
+		if (!month) return ctx.reply("There is no data for last month yet.");
+		const { bytes, fileName, report } = await buildBill(env.DB, settings, month, today);
+		const v = verdict(report);
+		return ctx.replyWithDocument(new InputFile(bytes, fileName), { caption: `📄 ${v.title}: ${v.sentence}` });
 	});
 
 	// /today: today's expenses and status.

@@ -92,6 +92,7 @@ export const HELP_TEXT = [
 	"",
 	"/today — today's expenses",
 	"/month — this month so far",
+	"/bill — this month's bill as a PDF (/bill last for last month)",
 	"/salary 600 — change your salary",
 	"/save 100 — change your savings goal (0 = none)",
 	"/limit 12 — change your daily limit",

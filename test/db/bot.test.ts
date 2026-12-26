@@ -15,7 +15,13 @@ beforeEach(() => {
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const url = String(input instanceof Request ? input.url : input);
 		const method = url.split("/").pop() ?? "";
-		const body = init?.body ? JSON.parse(String(init.body)) : {};
+		// JSON for normal calls; file uploads (sendDocument) are multipart, not JSON.
+		let body: Record<string, any> = {};
+		try {
+			body = init?.body ? JSON.parse(String(init.body)) : {};
+		} catch {
+			body = { multipart: true };
+		}
 		sent.push({ method, body });
 		const result = method === "sendMessage" || method === "editMessageText"
 			? { message_id: 1, date: 0, chat: { id: 1, type: "private" }, text: body.text }
@@ -188,6 +194,26 @@ describe("/clear", () => {
 	});
 });
 
+describe("monthly bill (PDF)", () => {
+	it("/bill sends a PDF document; /bill last says when there's no data", async () => {
+		await setUp();
+		await send("lunch 2");
+		await send("/bill");
+		expect(sent.at(-1)!.method).toBe("sendDocument");
+		await send("/bill last");
+		expect(lastText()).toContain("no data for last month");
+	});
+
+	it("the last night of the month attaches the bill after the summary", async () => {
+		await setUp();
+		await runScheduled(CRONS.nightly, Date.parse("2027-01-24T16:59:00Z"), env);
+		expect(sent.slice(-2).map((c) => c.method)).toEqual(["sendMessage", "sendDocument"]);
+		sent = [];
+		await runScheduled(CRONS.nightly, Date.parse("2027-01-10T16:59:00Z"), env); // a normal night
+		expect(sent.map((c) => c.method)).toEqual(["sendMessage"]);
+	});
+});
+
 describe("commands", () => {
 	it("/today, /month, /limit, /rate", async () => {
 		await setUp();
@@ -226,7 +252,7 @@ describe("scheduled messages", () => {
 		await setUp();
 		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000); // Jan 24
 		await runScheduled(CRONS.nightly, at("2027-01-24T16:59:00Z"), env);
-		const text = sent.at(-1)!.body.text as string;
+		const text = lastText(); // the summary (the PDF is sent right after it)
 		expect(text).toContain("🌙 Day summary, Sun, Jan 24");
 		expect(text).toContain("📊 Month result");
 		expect(text).toContain("🏦 Total saved since you started: $296.00"); // 300 − 4

@@ -7,6 +7,7 @@ import * as db from "./db";
 import type { Month, NewExpense, Settings } from "./db";
 import { dailyLevel, monthNumbers, streakDays, toUsdCents, type DailyLevel, type DayRecord, type MonthNumbers } from "./money";
 import type { ParsedExpense } from "./parse";
+import { buildReport, renderBill, type Report } from "./report";
 
 // The month row for the period containing `date`. If it doesn't exist yet
 // (a new month started), create it from the current settings, which hold last
@@ -106,4 +107,22 @@ export async function getTotalSaved(database: D1Database): Promise<number> {
 		total += m.budgetCents - (t.dailyCents + t.bigCents);
 	}
 	return total;
+}
+
+// The monthly bill as PDF bytes, plus a file name, for a given month.
+export async function buildBill(
+	database: D1Database,
+	settings: Settings,
+	month: Month,
+	today: string,
+): Promise<{ bytes: Uint8Array; fileName: string; report: Report }> {
+	const expenses = await db.getExpensesBetween(database, month.periodStart, month.periodEnd);
+	const report = buildReport(month, expenses, settings.dailyLimitCents, today);
+	return { bytes: renderBill(report), fileName: `money-report-${month.periodStart}.pdf`, report };
+}
+
+// The month before the one containing `date` (null if there is none).
+export async function getPreviousMonth(database: D1Database, settings: Settings, date: string): Promise<Month | null> {
+	const current = periodFor(date, settings.payday);
+	return db.getMonth(database, periodFor(addDays(current.start, -1), settings.payday).start);
 }

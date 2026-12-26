@@ -287,3 +287,12 @@ export async function deleteEverything(db: D1Database): Promise<void> {
 		["expenses", "no_spend_days", "months", "settings", "conversation"].map((t) => db.prepare(`DELETE FROM ${t}`)),
 	);
 }
+
+// Every expense in a date range (inclusive), oldest first. For the monthly bill.
+export async function getExpensesBetween(db: D1Database, start: string, end: string): Promise<Expense[]> {
+	const { results } = await db
+		.prepare(`SELECT ${EXPENSE_COLUMNS} FROM expenses WHERE local_date BETWEEN ? AND ? ORDER BY local_date, id`)
+		.bind(start, end)
+		.all<Omit<Expense, "isBig"> & { isBig: number }>();
+	return results.map((r) => ({ ...r, isBig: r.isBig === 1 }));
+}
