@@ -1,4 +1,6 @@
 import { Bot, webhookCallback } from "grammy";
+import { formatErrors, formatParsedReply, HELP_TEXT } from "./format";
+import { parseMessage } from "./parse";
 
 // Compares two strings in "constant time": it always takes the same time,
 // whether the first character is wrong or the last one. A normal `===` stops
@@ -52,8 +54,27 @@ export default {
 			await next(); // it's you: continue to the rules below
 		});
 
-		// Our only rule for now: answer any message with "hello".
-		bot.on("message", (ctx) => ctx.reply("hello"));
+		// 4. The rules. grammY tries them top to bottom; the first that matches wins.
+
+		// /start -> how to use the bot.
+		bot.command("start", (ctx) => ctx.reply(HELP_TEXT));
+
+		// Any other text message.
+		bot.on("message:text", (ctx) => {
+			const text = ctx.message.text;
+
+			// Commands we haven't built yet (/today, /month, ...) are not expenses.
+			if (text.startsWith("/")) {
+				return ctx.reply("I don't know that command yet. Send /start to see what I can do.");
+			}
+
+			// Text -> parseMessage (src/parse.ts) -> reply text (src/format.ts).
+			const result = parseMessage(text);
+			return ctx.reply(result.ok ? formatParsedReply(result.expenses) : formatErrors(result.errors));
+		});
+
+		// Stickers, photos, voice... anything that isn't text.
+		bot.on("message", (ctx) => ctx.reply("Please send text, for example: lunch 8000r"));
 
 		// webhookCallback turns grammY into a request handler:
 		// it reads the JSON update from the request, runs the rules above,
