@@ -12,3 +12,5 @@ node_modules/
 
 # Logs
 *.log
+# ...except the example file, which holds secret NAMES only (no values).
+!.dev.vars.example
