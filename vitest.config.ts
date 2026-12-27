@@ -3,12 +3,14 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // Two groups of tests ("projects"):
-//   unit    : pure functions (parse, format, money, dates). Plain Node.js, fast.
-//   workers : code that talks to D1. Runs inside the real Workers runtime
+//   unit        : test/unit, pure functions (domain rules, views, the question
+//                 flow). Plain Node.js, fast.
+//   integration : test/integration, code that talks to D1 (repositories,
+//                 services, the whole bot). Runs inside the real Workers runtime
 //             (workerd, via Miniflare) with a local, throw-away database.
 export default defineConfig(async () => {
 	// Read migrations/*.sql here (in Node), hand them to the tests as a binding,
-	// and test/db/apply-migrations.ts creates the tables before the tests run.
+	// and test/integration/setup.ts creates the tables before the tests run.
 	const migrations = await readD1Migrations(path.join(import.meta.dirname, "migrations"));
 
 	return {
@@ -17,7 +19,7 @@ export default defineConfig(async () => {
 				{
 					test: {
 						name: "unit",
-						include: ["test/*.test.ts"],
+						include: ["test/unit/**/*.test.ts"],
 						environment: "node",
 					},
 				},
@@ -37,9 +39,9 @@ export default defineConfig(async () => {
 						}),
 					],
 					test: {
-						name: "workers",
-						include: ["test/db/*.test.ts"],
-						setupFiles: ["./test/db/apply-migrations.ts"],
+						name: "integration",
+						include: ["test/integration/**/*.test.ts"],
+						setupFiles: ["./test/integration/setup.ts"],
 					},
 				},
 			],

@@ -1,0 +1,289 @@
+// End-to-end: real bot rules + real local D1, with Telegram faked.
+// Every call grammY makes to api.telegram.org is caught by a fake `fetch`,
+// recorded in `sent`, and answered with a fake "ok". Nothing leaves the test.
+import { env } from "cloudflare:workers";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createBot } from "../../src/bot/create-bot";
+import { CRONS } from "../../src/config/constants";
+import { Database } from "../../src/db/database";
+import { runScheduled } from "../../src/jobs/scheduler";
+import { createServices } from "../../src/services";
+
+const db = new Database(env.DB);
+
+interface Call { method: string; body: Record<string, any> }
+let sent: Call[] = [];
+
+beforeEach(() => {
+	sent = [];
+	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+		const url = String(input instanceof Request ? input.url : input);
+		const method = url.split("/").pop() ?? "";
+		// JSON for normal calls; file uploads (sendDocument) are multipart, not JSON.
+		let body: Record<string, any> = {};
+		try {
+			body = init?.body ? JSON.parse(String(init.body)) : {};
+		} catch {
+			body = { multipart: true };
+		}
+		sent.push({ method, body });
+		const result = method === "sendMessage" || method === "editMessageText"
+			? { message_id: 1, date: 0, chat: { id: 1, type: "private" }, text: body.text }
+			: true;
+		return new Response(JSON.stringify({ ok: true, result }), { headers: { "content-type": "application/json" } });
+	});
+});
+afterEach(() => {
+	vi.restoreAllMocks();
+	vi.useRealTimers();
+});
+
+const OWNER = 1; // test OWNER_ID from vitest.config.ts
+let updateId = 0;
+// 2026-12-26 12:00 Phnom Penh = 05:00 UTC
+const DEC_26_NOON = Date.UTC(2026, 11, 26, 5, 0, 0) / 1000;
+
+function bot() {
+	const b = createBot(env, createServices(env.DB));
+	b.botInfo = { id: 99, is_bot: true, first_name: "Test", username: "test_bot", can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false } as any;
+	return b;
+}
+
+async function send(text: string, from = OWNER, date = DEC_26_NOON) {
+	const entities = text.startsWith("/") ? [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] : undefined;
+	await bot().handleUpdate({
+		update_id: ++updateId,
+		message: { message_id: updateId, date, chat: { id: from, type: "private", first_name: "U" }, from: { id: from, is_bot: false, first_name: "U" }, text, entities },
+	} as any);
+}
+
+async function tap(data: string) {
+	await bot().handleUpdate({
+		update_id: ++updateId,
+		callback_query: { id: String(updateId), chat_instance: "x", data, from: { id: OWNER, is_bot: false, first_name: "U" }, message: { message_id: 5, date: DEC_26_NOON, chat: { id: OWNER, type: "private", first_name: "U" }, text: "q" } },
+	} as any);
+}
+
+const lastText = () => [...sent].reverse().find((c) => c.method === "sendMessage" || c.method === "editMessageText")?.body.text as string;
+
+async function setUp() {
+	await send("/start");
+	for (const answer of ["500", "25", "100", "10"]) await send(answer);
+}
+
+describe("setup, expenses and Undo", () => {
+	it("ignores strangers completely", async () => {
+		await send("/start", 12345);
+		expect(sent).toEqual([]);
+	});
+
+	it("asks the 4 questions and saves settings + the first month (limit × days left)", async () => {
+		await setUp();
+		expect(lastText()).toContain("✅ All set!");
+		expect(lastText()).toContain("$300.00 to spend ($10.00 × 30 days)"); // Dec 26 to Jan 24
+		expect(await db.settings.get()).toMatchObject({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
+		expect(await db.months.get("2026-12-25")).toMatchObject({ budgetCents: 30000, savingsGoalCents: 0, isFirst: true });
+		expect(await db.conversation.get()).toBeNull();
+	});
+
+	it("the Skip button answers the savings question", async () => {
+		await send("/start");
+		await send("500");
+		await send("25");
+		await tap("conv:skip");
+		expect(lastText()).toContain("4/4");
+	});
+
+	it("saves a multi-line message, shows status and Undo, and undoes it", async () => {
+		await setUp();
+		await send("lunch 8000r\ncoffee 1.5\nbig shoes 25");
+		const reply = sent.at(-1)!;
+		expect(reply.body.text).toContain("✅ Saved");
+		expect(reply.body.text).toContain("🟢 Today: $3.50 of $10.00 · $6.50 left today");
+		expect(reply.body.text).toContain("Big today: $25.00");
+		const undoData = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
+		expect(undoData).toMatch(/^undo:/);
+		expect((await db.expenses.listOn("2026-12-26")).length).toBe(3);
+
+		await tap(undoData);
+		expect(lastText()).toContain("↩️ Undone: removed 3 expenses.");
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+	});
+
+	it("saves nothing when a line is wrong", async () => {
+		await setUp();
+		await send("lunch 8000r\ncofee");
+		expect(lastText()).toContain("❌ Line 2");
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+	});
+
+	it("an expense at 6:30 AM Phnom Penh counts for that day, not the UTC day", async () => {
+		await setUp();
+		await send("breakfast 2", OWNER, Date.UTC(2026, 11, 26, 23, 30) / 1000); // Dec 27, 6:30 AM PP
+		expect((await db.expenses.listOn("2026-12-27")).length).toBe(1);
+	});
+});
+
+describe("savings suggestion", () => {
+	it("setup: Help me decide -> costs -> suggested goal and limit buttons", async () => {
+		await send("/start");
+		await send("500");
+		await send("25");
+		await tap("conv:suggest");
+		await send("4");
+		await send("6");
+		await send("5");
+		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
+		await tap("conv:230");
+		await tap("conv:6");
+		expect(await db.settings.get()).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 600 });
+	});
+
+	it("/suggest then 'Use these' updates the goal and limit; costs aren't saved as expenses", async () => {
+		// Button taps use the real clock, so pretend "now" is Jan 25, 2027 (payday).
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2027-01-25T02:00:00Z"));
+		await setUp();
+		await runScheduled(CRONS.payday, Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
+		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await send("4", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await tap("conv:none");
+		await tap("conv:none");
+		const reply = sent.at(-1)!;
+		const apply = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
+		expect(apply).toMatch(/^apply:\d+:\d+$/);
+		expect(await db.expenses.listOn("2027-01-25")).toEqual([]);
+		await tap(apply);
+		const settings = await db.settings.get();
+		expect(settings!.savingsGoalCents).toBe(Number(apply.split(":")[1]));
+		expect((await db.months.get("2027-01-25"))!.savingsGoalCents).toBe(settings!.savingsGoalCents);
+		vi.useRealTimers();
+	});
+
+	it("Cancel on /suggest returns to normal", async () => {
+		await setUp();
+		await send("/suggest");
+		await tap("conv:cancel");
+		expect(await db.conversation.get()).toBeNull();
+		await send("lunch 2");
+		expect(lastText()).toContain("✅ Saved");
+	});
+});
+
+describe("/clear", () => {
+	it("asks what, then confirms with the exact count, then deletes only that range", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-26T05:00:00Z"));
+		await setUp();
+		await send("lunch 2\ncoffee 1");
+		await send("dinner 5", OWNER, Date.UTC(2026, 11, 25, 5) / 1000); // yesterday, same month
+		await send("/clear");
+		await tap("clear:today");
+		const confirm = sent.at(-1)!;
+		expect(confirm.body.text).toContain("Delete 2 expenses: today's expenses (2026-12-26)");
+		const yes = confirm.body.reply_markup.inline_keyboard[0][0].callback_data;
+		expect(yes).toBe("clear!:2026-12-26:2026-12-26");
+		await tap(yes);
+		expect(lastText()).toContain("🗑 Deleted 2 expenses.");
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+		expect((await db.expenses.listOn("2026-12-25")).length).toBe(1); // yesterday kept
+	});
+
+	it("Cancel deletes nothing; 'Everything' resets setup", async () => {
+		await setUp();
+		await send("lunch 2");
+		await tap("clear:cancel");
+		expect((await db.expenses.listOn("2026-12-26")).length).toBe(1);
+		await tap("clear:reset");
+		await tap("clear!:reset");
+		expect(await db.settings.get()).toBeNull();
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+	});
+});
+
+describe("monthly bill (PDF)", () => {
+	it("/bill sends a PDF document; /bill last says when there's no data", async () => {
+		await setUp();
+		await send("lunch 2");
+		await send("/bill");
+		expect(sent.at(-1)!.method).toBe("sendDocument");
+		await send("/bill last");
+		expect(lastText()).toContain("no data for last month");
+	});
+
+	it("the last night of the month attaches the bill after the summary", async () => {
+		await setUp();
+		await runScheduled(CRONS.nightly, Date.parse("2027-01-24T16:59:00Z"), env);
+		expect(sent.slice(-2).map((c) => c.method)).toEqual(["sendMessage", "sendDocument"]);
+		sent = [];
+		await runScheduled(CRONS.nightly, Date.parse("2027-01-10T16:59:00Z"), env); // a normal night
+		expect(sent.map((c) => c.method)).toEqual(["sendMessage"]);
+	});
+});
+
+describe("commands", () => {
+	it("/today, /month, /limit, /rate", async () => {
+		await setUp();
+		await send("lunch 4000r");
+		await send("/today");
+		expect(lastText()).toContain("• lunch — 4,000៛ ($1.00)");
+		await send("/month");
+		expect(lastText()).toContain("(money you had left)");
+		await send("/limit 12");
+		expect(lastText()).toContain("Daily limit is now $12.00");
+		await send("/rate 4100");
+		await send("noodles 4100r");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.at(-1)).toMatchObject({ rielPerDollar: 4100, usdCents: 100 });
+		expect(rows[0]).toMatchObject({ rielPerDollar: 4000 }); // history unchanged
+	});
+});
+
+describe("scheduled messages", () => {
+	const at = (iso: string) => Date.parse(iso);
+
+	it("9 PM: reminds only when nothing is logged, and 'Spent nothing' works", async () => {
+		await setUp();
+		sent = [];
+		await runScheduled(CRONS.reminder, at("2026-12-26T14:00:00Z"), env);
+		expect(sent.at(-1)!.body.text).toContain("Nothing logged today");
+		await tap("nospend:2026-12-26");
+		expect(await db.noSpend.hasLoggedOn("2026-12-26")).toBe(true);
+
+		sent = [];
+		await runScheduled(CRONS.reminder, at("2026-12-26T14:00:00Z"), env);
+		expect(sent).toEqual([]); // already logged: no reminder
+	});
+
+	it("11:59 PM: day summary; month result on the day before payday", async () => {
+		await setUp();
+		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000); // Jan 24
+		await runScheduled(CRONS.nightly, at("2027-01-24T16:59:00Z"), env);
+		const text = lastText(); // the summary (the PDF is sent right after it)
+		expect(text).toContain("🌙 Day summary, Sun, Jan 24");
+		expect(text).toContain("📊 Month result");
+		expect(text).toContain("🏦 Total saved since you started: $296.00"); // 300 − 4
+	});
+
+	it("8 AM on payday: new month from last month's values, then the questions", async () => {
+		await setUp();
+		await runScheduled(CRONS.payday, at("2027-01-25T01:00:00Z"), env);
+		expect(await db.months.get("2027-01-25")).toMatchObject({ budgetCents: 50000, savingsGoalCents: 10000, isFirst: false });
+		expect(sent.at(-1)!.body.text).toContain("💰 Payday!");
+
+		// Answer: new salary 600, then "Same" goal via the button.
+		await send("600", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
+		await tap("conv:same");
+		expect(lastText()).toContain("salary $600.00, saving $100.00 → $500.00 to spend");
+		expect(await db.months.get("2027-01-25")).toMatchObject({ budgetCents: 60000, savingsGoalCents: 10000 });
+	});
+
+	it("stays quiet on other days and before setup", async () => {
+		await runScheduled(CRONS.nightly, at("2026-12-26T16:59:00Z"), env); // no settings
+		await setUp();
+		sent = [];
+		await runScheduled(CRONS.payday, at("2027-01-10T01:00:00Z"), env); // not payday
+		expect(sent).toEqual([]);
+	});
+});
