@@ -1,4 +1,4 @@
-// What every scheduled job receives.
+// What every scheduled job receives, for ONE user.
 import type { Api } from "grammy";
 import type { Settings } from "../models";
 import type { Services } from "../services";

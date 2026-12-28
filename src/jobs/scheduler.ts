@@ -1,8 +1,10 @@
 // Cloudflare's Cron Triggers call index.ts `scheduled` at the UTC times in
-// wrangler.jsonc, and this picks the job by its cron string.
+// wrangler.jsonc, and this picks the job by its cron string, then runs it for
+// every active user, each with their own services.
 
-import { Bot } from "grammy";
+import { Bot, GrammyError } from "grammy";
 import { CRONS } from "../config/constants";
+import { UserDirectoryRepository } from "../db/repositories/user-directory.repository";
 import { phnomPenhDate } from "../domain/dates";
 import { createServices } from "../services";
 import type { JobContext } from "./job-context";
@@ -21,14 +23,31 @@ const JOBS: Record<string, (ctx: JobContext) => Promise<void>> = {
 export async function runScheduled(cron: string, scheduledTime: number, env: Env): Promise<void> {
 	const job = JOBS[cron];
 	if (!job) return;
-	const services = createServices(env.DB);
-	const settings = await services.settings.get();
-	if (!settings) return; // not set up yet: stay quiet
-	await job({
-		services,
-		api: new Bot(env.BOT_TOKEN).api, // sending only, no getMe needed
-		chatId: env.OWNER_ID.trim(),
-		settings,
-		today: phnomPenhDate(new Date(scheduledTime)),
-	});
+	const api = new Bot(env.BOT_TOKEN).api; // sending only, no getMe needed
+	const today = phnomPenhDate(new Date(scheduledTime));
+	const userIds = await new UserDirectoryRepository(env.DB).activeUserIds();
+	for (const userId of userIds) {
+		await runForUser(job, { api, today, userId, env });
+	}
+}
+
+// One user's job. A failure for one person (they blocked the bot, Telegram had
+// a hiccup) is logged and never stops the others.
+async function runForUser(
+	job: (ctx: JobContext) => Promise<void>,
+	{ api, today, userId, env }: { api: Bot["api"]; today: string; userId: number; env: Env },
+): Promise<void> {
+	const services = createServices(env.DB, userId);
+	try {
+		const settings = await services.settings.get();
+		if (!settings) return;
+		// In a private chat, the chat id is the person's user id.
+		await job({ services, api, chatId: String(userId), settings, today });
+	} catch (error) {
+		if (error instanceof GrammyError && error.error_code === 403) {
+			await services.settings.markBlocked(); // they blocked the bot: stop messaging them
+			return;
+		}
+		console.error(`Scheduled job failed for one user`, error);
+	}
 }

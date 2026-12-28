@@ -32,7 +32,6 @@ export default defineConfig(async () => {
 									TEST_MIGRATIONS: migrations,
 									// Fake values so tests never need (or see) your real secrets.
 									BOT_TOKEN: "test-token",
-									OWNER_ID: "1",
 									WEBHOOK_SECRET: "test-secret",
 								},
 							},

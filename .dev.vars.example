@@ -4,8 +4,5 @@
 # From @BotFather in Telegram (/newbot).
 BOT_TOKEN=
 
-# Your numeric Telegram user id (ask @userinfobot). Only this account can use the bot.
-OWNER_ID=
-
 # A long random string. Generate one with: openssl rand -hex 32
 WEBHOOK_SECRET=

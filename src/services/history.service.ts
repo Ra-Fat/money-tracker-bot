@@ -48,6 +48,6 @@ export class HistoryService {
 
 	// Start over: every table, settings included.
 	deleteEverything(): Promise<void> {
-		return this.db.wipe();
+		return this.db.deleteAllUserData();
 	}
 }

@@ -36,6 +36,15 @@ export class SettingsService {
 		return this.db.settings.get();
 	}
 
+	// Telegram refused a message because this person blocked the bot.
+	markBlocked(): Promise<void> {
+		return this.db.settings.markBlocked(new Date().toISOString());
+	}
+
+	markActive(): Promise<void> {
+		return this.db.settings.markActive();
+	}
+
 	// Saves the setup answers. The first month is special: it starts mid-month,
 	// so its budget is your daily limit for each day left until payday, and the
 	// savings goal starts from your next payday.

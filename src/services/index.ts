@@ -1,4 +1,6 @@
-// Builds every service once, wired to one database session. This is the only
+// Builds every service for ONE user, wired to that user's database session.
+// Created per Telegram update (bot/middleware/services.middleware.ts) and per
+// user in the scheduled jobs. This is the only
 // place that decides which service gets which dependency ("composition root"),
 // so adding a service or swapping a dependency is a one-line change here.
 
@@ -11,6 +13,7 @@ import { LedgerService } from "./ledger.service";
 import { SettingsService } from "./settings.service";
 
 export interface Services {
+	userId: number;
 	ledger: LedgerService;
 	expenses: ExpenseService;
 	settings: SettingsService;
@@ -19,10 +22,11 @@ export interface Services {
 	bill: BillService;
 }
 
-export function createServices(d1: D1Database): Services {
-	const db = new Database(d1);
+export function createServices(d1: D1Database, userId: number): Services {
+	const db = new Database(d1, userId);
 	const ledger = new LedgerService(db);
 	return {
+		userId,
 		ledger,
 		expenses: new ExpenseService(db, ledger),
 		settings: new SettingsService(db, ledger),

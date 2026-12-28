@@ -5,6 +5,10 @@ import { phnomPenhDate } from "../domain/dates";
 import type { Settings } from "../models";
 import type { Services } from "../services";
 
+// grammY's Context plus this person's services (attached by
+// middleware/services.middleware.ts, so every rule after it can use them).
+export type BotContext = Context & { services: Services };
+
 // When you acted. For a message: when it was sent (Telegram gives seconds
 // since 1970, UTC). For a button tap: now. (ctx.msg on a button tap is the OLD
 // message the button belongs to, so its date would be wrong.)
@@ -20,8 +24,8 @@ export function todayOf(ctx: Context): string {
 }
 
 // Most commands need setup to be done first. Replies and returns null if not.
-export async function requireSettings(ctx: Context, services: Services): Promise<Settings | null> {
-	const settings = await services.settings.get();
+export async function requireSettings(ctx: BotContext): Promise<Settings | null> {
+	const settings = await ctx.services.settings.get();
 	if (!settings) await ctx.reply("Let's set you up first. Send /start.");
 	return settings;
 }

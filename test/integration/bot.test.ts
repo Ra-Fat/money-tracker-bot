@@ -7,9 +7,9 @@ import { createBot } from "../../src/bot/create-bot";
 import { CRONS } from "../../src/config/constants";
 import { Database } from "../../src/db/database";
 import { runScheduled } from "../../src/jobs/scheduler";
-import { createServices } from "../../src/services";
 
-const db = new Database(env.DB);
+const OWNER = 1; // the main test user
+const db = new Database(env.DB, OWNER);
 
 interface Call { method: string; body: Record<string, any> }
 let sent: Call[] = [];
@@ -38,42 +38,41 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-const OWNER = 1; // test OWNER_ID from vitest.config.ts
 let updateId = 0;
 // 2026-12-26 12:00 Phnom Penh = 05:00 UTC
 const DEC_26_NOON = Date.UTC(2026, 11, 26, 5, 0, 0) / 1000;
 
 function bot() {
-	const b = createBot(env, createServices(env.DB));
+	const b = createBot(env);
 	b.botInfo = { id: 99, is_bot: true, first_name: "Test", username: "test_bot", can_join_groups: false, can_read_all_group_messages: false, supports_inline_queries: false, can_connect_to_business: false, has_main_web_app: false } as any;
 	return b;
 }
 
-async function send(text: string, from = OWNER, date = DEC_26_NOON) {
+async function send(text: string, from = OWNER, date = DEC_26_NOON, chatType = "private") {
 	const entities = text.startsWith("/") ? [{ type: "bot_command", offset: 0, length: text.split(" ")[0]!.length }] : undefined;
 	await bot().handleUpdate({
 		update_id: ++updateId,
-		message: { message_id: updateId, date, chat: { id: from, type: "private", first_name: "U" }, from: { id: from, is_bot: false, first_name: "U" }, text, entities },
+		message: { message_id: updateId, date, chat: { id: from, type: chatType, first_name: "U" }, from: { id: from, is_bot: false, first_name: "U" }, text, entities },
 	} as any);
 }
 
-async function tap(data: string) {
+async function tap(data: string, from = OWNER) {
 	await bot().handleUpdate({
 		update_id: ++updateId,
-		callback_query: { id: String(updateId), chat_instance: "x", data, from: { id: OWNER, is_bot: false, first_name: "U" }, message: { message_id: 5, date: DEC_26_NOON, chat: { id: OWNER, type: "private", first_name: "U" }, text: "q" } },
+		callback_query: { id: String(updateId), chat_instance: "x", data, from: { id: from, is_bot: false, first_name: "U" }, message: { message_id: 5, date: DEC_26_NOON, chat: { id: from, type: "private", first_name: "U" }, text: "q" } },
 	} as any);
 }
 
 const lastText = () => [...sent].reverse().find((c) => c.method === "sendMessage" || c.method === "editMessageText")?.body.text as string;
 
-async function setUp() {
-	await send("/start");
-	for (const answer of ["500", "25", "100", "10"]) await send(answer);
+async function setUp(from = OWNER) {
+	await send("/start", from);
+	for (const answer of ["500", "25", "100", "10"]) await send(answer, from);
 }
 
 describe("setup, expenses and Undo", () => {
-	it("ignores strangers completely", async () => {
-		await send("/start", 12345);
+	it("ignores group chats", async () => {
+		await send("/start", OWNER, DEC_26_NOON, "group");
 		expect(sent).toEqual([]);
 	});
 
@@ -285,5 +284,52 @@ describe("scheduled messages", () => {
 		sent = [];
 		await runScheduled(CRONS.payday, at("2027-01-10T01:00:00Z"), env); // not payday
 		expect(sent).toEqual([]);
+	});
+});
+
+describe("many users", () => {
+	const DARA = 2;
+	const dara = new Database(env.DB, DARA);
+
+	it("gives each person their own setup, expenses, totals and Undo", async () => {
+		await setUp(OWNER);
+		await send("lunch 8000r", OWNER); // $2.00
+		await setUp(DARA); // Dara sets up too, with her own answers
+		await send("coffee 1.5", DARA);
+
+		expect((await db.expenses.listOn("2026-12-26")).map((e) => e.description)).toEqual(["lunch"]);
+		expect((await dara.expenses.listOn("2026-12-26")).map((e) => e.description)).toEqual(["coffee"]);
+
+		await send("/today", DARA);
+		expect(lastText()).toContain("coffee");
+		expect(lastText()).not.toContain("lunch");
+
+		// Dara can't undo the owner's batch, even with the exact button data.
+		const ownerBatch = (await db.expenses.listOn("2026-12-26"))[0]!.batchId;
+		await tap(`undo:${ownerBatch}`, DARA);
+		expect((await db.expenses.listOn("2026-12-26")).length).toBe(1);
+	});
+
+	it("/clear → Everything only deletes the person who asked", async () => {
+		await setUp(OWNER);
+		await send("lunch 3", OWNER);
+		await setUp(DARA);
+		await send("coffee 1", DARA);
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(new Date("2026-12-26T05:00:00Z"));
+		await tap("clear!:reset", DARA);
+		expect(await dara.settings.get()).toBeNull();
+		expect(await dara.expenses.listOn("2026-12-26")).toEqual([]);
+		expect(await db.settings.get()).not.toBeNull();
+		expect((await db.expenses.listOn("2026-12-26")).length).toBe(1);
+	});
+
+	it("sends scheduled messages to every active user, in their own chat", async () => {
+		await setUp(OWNER);
+		await setUp(DARA);
+		sent = [];
+		await runScheduled(CRONS.reminder, Date.parse("2026-12-26T14:00:00Z"), env);
+		const chats = sent.filter((c) => c.method === "sendMessage").map((c) => Number(c.body.chat_id)).sort();
+		expect(chats).toEqual([OWNER, DARA]);
 	});
 });

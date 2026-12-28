@@ -1,6 +1,7 @@
-// The database "session": one object that holds a repository per table, all
-// sharing the same D1 connection. Services receive it instead of the raw
-// D1Database, so SQL stays inside db/repositories/ and nowhere else.
+// The database "session" for ONE user: a repository per table, all sharing
+// the same D1 connection and all limited to that user's rows. Services receive
+// it instead of the raw D1Database, so SQL stays inside db/repositories/ and
+// no query can forget the "WHERE user_id = ?".
 //
 // D1 basics used by the repositories:
 //   db.prepare(sql).bind(a, b)  a statement with ? placeholders filled in
@@ -16,9 +17,6 @@ import { MonthRepository } from "./repositories/month.repository";
 import { NoSpendRepository } from "./repositories/no-spend.repository";
 import { SettingsRepository } from "./repositories/settings.repository";
 
-// Every table, for "start over" (and the tests' clean-up).
-export const ALL_TABLES = ["expenses", "no_spend_days", "months", "settings", "conversation"] as const;
-
 export class Database {
 	readonly settings: SettingsRepository;
 	readonly months: MonthRepository;
@@ -26,12 +24,15 @@ export class Database {
 	readonly noSpend: NoSpendRepository;
 	readonly conversation: ConversationRepository;
 
-	constructor(private readonly d1: D1Database) {
-		this.settings = new SettingsRepository(d1);
-		this.months = new MonthRepository(d1);
-		this.expenses = new ExpenseRepository(d1);
-		this.noSpend = new NoSpendRepository(d1);
-		this.conversation = new ConversationRepository(d1);
+	constructor(
+		private readonly d1: D1Database,
+		readonly userId: number,
+	) {
+		this.settings = new SettingsRepository(d1, userId);
+		this.months = new MonthRepository(d1, userId);
+		this.expenses = new ExpenseRepository(d1, userId);
+		this.noSpend = new NoSpendRepository(d1, userId);
+		this.conversation = new ConversationRepository(d1, userId);
 	}
 
 	// Runs statements from any repositories in ONE transaction.
@@ -39,8 +40,15 @@ export class Database {
 		return this.d1.batch(statements);
 	}
 
-	// Empties every table, in one transaction.
-	async wipe(): Promise<void> {
-		await this.d1.batch(ALL_TABLES.map((t) => this.d1.prepare(`DELETE FROM ${t}`)));
+	// "Start over": deletes every row of THIS user, in one transaction.
+	// Other people's data is untouched.
+	async deleteAllUserData(): Promise<void> {
+		await this.transaction([
+			this.expenses.deleteBetweenStatement("0000-01-01", "9999-12-31"),
+			this.noSpend.deleteBetweenStatement("0000-01-01", "9999-12-31"),
+			this.months.deleteAllStatement(),
+			this.settings.deleteStatement(),
+			this.conversation.clearStatement(),
+		]);
 	}
 }

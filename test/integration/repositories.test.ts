@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Database } from "../../src/db/database";
 import type { NewExpense } from "../../src/models";
 
-const db = new Database(env.DB);
+const db = new Database(env.DB, 1);
 
 const NOW = "2026-12-26T05:00:00.000Z";
 

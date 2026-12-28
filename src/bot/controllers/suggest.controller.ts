@@ -2,16 +2,15 @@
 // savings goal and daily limit with a "Use these" button.
 
 import type { Bot } from "grammy";
-import type { Services } from "../../services";
 import { formatStatus, usd } from "../../views/messages";
 import { ask } from "../ask";
-import { requireSettings, todayOf } from "../context";
+import { type BotContext, requireSettings, todayOf } from "../context";
 
-export function registerSuggestController(bot: Bot, services: Services): void {
+export function registerSuggestController(bot: Bot<BotContext>): void {
 	bot.command("suggest", async (ctx) => {
-		const settings = await requireSettings(ctx, services);
+		const settings = await requireSettings(ctx);
 		if (!settings) return;
-		return ask(ctx.api, ctx.chat!.id, services, "suggest:costs", {
+		return ask(ctx.api, ctx.chat!.id, ctx.services, "suggest:costs", {
 			salaryCents: settings.salaryCents,
 			rate: settings.rielPerDollar,
 		}, todayOf(ctx));
@@ -24,7 +23,7 @@ export function registerSuggestController(bot: Bot, services: Services): void {
 		if (!ctx.match[1]) return ctx.reply("OK, nothing changed.");
 		const goal = Number(ctx.match[1]);
 		const limit = Number(ctx.match[2]);
-		const result = await services.settings.applySuggestion(goal, limit, todayOf(ctx));
+		const result = await ctx.services.settings.applySuggestion(goal, limit, todayOf(ctx));
 		if (!result?.ok) return;
 		const note = result.goalStartsNextMonth ? "\nThe savings goal starts from your next payday." : "";
 		return ctx.reply(`✅ Savings goal ${usd(goal)}, daily limit ${usd(limit)}.${note}\n\n${formatStatus(result.snapshot)}`);

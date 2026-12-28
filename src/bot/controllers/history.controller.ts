@@ -2,13 +2,12 @@
 // asks to confirm. Nothing is deleted without the "Yes, delete" button.
 
 import type { Bot } from "grammy";
-import type { Services } from "../../services";
-import { plural, requireSettings, todayOf } from "../context";
+import { type BotContext, plural, requireSettings, todayOf } from "../context";
 import { clearMenuKeyboard, confirmClearKeyboard, confirmResetKeyboard } from "../keyboards";
 
-export function registerHistoryController(bot: Bot, services: Services): void {
+export function registerHistoryController(bot: Bot<BotContext>): void {
 	bot.command("clear", async (ctx) => {
-		if (!(await requireSettings(ctx, services))) return;
+		if (!(await requireSettings(ctx))) return;
 		return ctx.reply("🗑 What do you want to delete?", { reply_markup: clearMenuKeyboard() });
 	});
 
@@ -23,9 +22,9 @@ export function registerHistoryController(bot: Bot, services: Services): void {
 				{ reply_markup: confirmResetKeyboard() },
 			);
 		}
-		const settings = await services.settings.get();
+		const settings = await ctx.services.settings.get();
 		if (!settings) return;
-		const range = await services.history.preview(scope as "today" | "month" | "all", settings, todayOf(ctx));
+		const range = await ctx.services.history.preview(scope as "today" | "month" | "all", settings, todayOf(ctx));
 		if (range.count === 0) return ctx.editMessageText(`There's nothing to delete in ${range.what}.`);
 		return ctx.editMessageText(`⚠️ Delete ${plural(range.count, "expense")}: ${range.what}? This can't be undone.`, {
 			reply_markup: confirmClearKeyboard(range.start, range.end),
@@ -36,10 +35,10 @@ export function registerHistoryController(bot: Bot, services: Services): void {
 	bot.callbackQuery(/^clear!:(?:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})|reset)$/, async (ctx) => {
 		await ctx.answerCallbackQuery();
 		if (!ctx.match[1]) {
-			await services.history.deleteEverything();
+			await ctx.services.history.deleteEverything();
 			return ctx.editMessageText("🗑 Everything was deleted. Send /start to set up again.");
 		}
-		const removed = await services.history.deleteBetween(ctx.match[1], ctx.match[2]!);
+		const removed = await ctx.services.history.deleteBetween(ctx.match[1], ctx.match[2]!);
 		return ctx.editMessageText(`🗑 Deleted ${plural(removed, "expense")}.`);
 	});
 }

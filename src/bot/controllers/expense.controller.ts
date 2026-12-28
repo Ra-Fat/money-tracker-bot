@@ -2,14 +2,13 @@
 // plus the Undo and "Spent nothing today" buttons.
 
 import type { Bot } from "grammy";
-import type { Services } from "../../services";
 import { formatErrors, formatSavedReply, formatUndone } from "../../views/messages";
-import { actionTime, requireSettings, todayOf } from "../context";
+import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
 import { isSetupStep, isStep, looksLikeAnswer, type Data } from "../conversation";
 import { undoKeyboard } from "../keyboards";
 import { handleAnswer } from "./conversation.controller";
 
-export function registerExpenseController(bot: Bot, services: Services): void {
+export function registerExpenseController(bot: Bot<BotContext>): void {
 	bot.on("message:text", async (ctx) => {
 		const text = ctx.message.text;
 		if (text.startsWith("/")) {
@@ -17,20 +16,20 @@ export function registerExpenseController(bot: Bot, services: Services): void {
 		}
 
 		// Waiting for an answer?
-		const conv = await services.conversation.current();
+		const conv = await ctx.services.conversation.current();
 		if (conv && isStep(conv.step)) {
 			// During setup and /suggest, every message is an answer. During the
 			// payday questions, amounts are answers; anything else (like
 			// "lunch 3") is still saved as an expense.
 			const everyMessageIsAnswer = isSetupStep(conv.step) || conv.step === "suggest:costs";
 			if (everyMessageIsAnswer || looksLikeAnswer(text)) {
-				return handleAnswer(ctx, services, conv.step, conv.data as Data, text);
+				return handleAnswer(ctx, conv.step, conv.data as Data, text);
 			}
 		}
 
-		const settings = await requireSettings(ctx, services);
+		const settings = await requireSettings(ctx);
 		if (!settings) return;
-		const result = await services.expenses.log(text, settings, todayOf(ctx), actionTime(ctx));
+		const result = await ctx.services.expenses.log(text, settings, todayOf(ctx), actionTime(ctx));
 		if (!result.ok) return ctx.reply(formatErrors(result.errors));
 		// The Undo button carries the batch id ("undo:<id>", well under
 		// Telegram's 64-byte limit for button data).
@@ -40,7 +39,7 @@ export function registerExpenseController(bot: Bot, services: Services): void {
 	// Undo: delete that message's batch, then replace the message text and
 	// remove the button (no double undo).
 	bot.callbackQuery(/^undo:(.+)$/, async (ctx) => {
-		const { removed, snapshot } = await services.expenses.undo(ctx.match[1] ?? "", todayOf(ctx));
+		const { removed, snapshot } = await ctx.services.expenses.undo(ctx.match[1] ?? "", todayOf(ctx));
 		if (removed === 0) return ctx.answerCallbackQuery({ text: "Already undone." });
 		await ctx.answerCallbackQuery({ text: "Undone." });
 		if (snapshot) return ctx.editMessageText(formatUndone(removed, snapshot));
@@ -48,7 +47,7 @@ export function registerExpenseController(bot: Bot, services: Services): void {
 
 	// "Spent nothing today" from the 9 PM reminder.
 	bot.callbackQuery(/^nospend:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
-		await services.expenses.markNoSpend(ctx.match[1] ?? "");
+		await ctx.services.expenses.markNoSpend(ctx.match[1] ?? "");
 		await ctx.answerCallbackQuery({ text: "Nice!" });
 		return ctx.editMessageText("🙌 Marked as a no-spend day. Your streak continues!");
 	});

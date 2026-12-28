@@ -5,7 +5,7 @@ import type { Settings } from "../../src/models";
 import { toNewExpenses } from "../../src/services/expense.service";
 import { LedgerService } from "../../src/services/ledger.service";
 
-const db = new Database(env.DB);
+const db = new Database(env.DB, 1);
 const ledger = new LedgerService(db);
 
 const settings: Settings = { salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000, rielPerDollar: 4000 };
