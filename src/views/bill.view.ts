@@ -1,7 +1,7 @@
 import { daysBetween } from "../domain/dates";
 import type { Report } from "../domain/report";
 import { A4, fitText, Pdf, type RGB } from "../lib/pdf";
-import { formatAmount, usd } from "../lib/format-money";
+import { usd } from "../lib/format-money";
 
 export function verdict(r: Report): { title: string; good: boolean; sentence: string } {
 	const { numbers, month } = r;
@@ -51,63 +51,50 @@ function shortDate(date: string): string {
 	return `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
 }
 
-const INK: RGB = [0.06, 0.07, 0.1];
-const SOFT: RGB = [0.38, 0.41, 0.47];
-const LINE: RGB = [0.85, 0.86, 0.89];
+const BLACK: RGB = [0, 0, 0];
+const GREY: RGB = [0.4, 0.4, 0.4];
+const LINE: RGB = [0.82, 0.82, 0.82];
 const BLUE: RGB = [0.04, 0.31, 0.54];
-const RED: RGB = [0.76, 0.07, 0.12];
-const GREEN: RGB = [0.1, 0.5, 0.26];
-const WHITE: RGB = [1, 1, 1];
 
-const LEFT = 40;
-const RIGHT = A4.width - 40;
-
-function footer(pdf: Pdf, page: number, total: number, r: Report): void {
-	pdf.line(LEFT, 808, RIGHT, 808, { color: LINE });
-	pdf.text(LEFT, 822, `Money report ${longDate(r.month.periodStart)} – ${longDate(r.month.periodEnd)}`, { size: 8, color: SOFT });
-	pdf.text(RIGHT, 822, `Page ${page} of ${total}`, { size: 8, color: SOFT, align: "right" });
-}
+const LEFT = 48;
+const RIGHT = A4.width - 48;
+const TOP_ITEMS = 5;
 
 export function renderBill(r: Report): Uint8Array {
 	const pdf = new Pdf();
 	pdf.addPage();
 	const v = verdict(r);
-	const accent = v.good ? GREEN : RED;
 
-	pdf.rect(0, 0, A4.width, 96, { fill: BLUE });
-	pdf.text(LEFT, 48, "Money report", { size: 26, bold: true, color: WHITE });
+	pdf.text(LEFT, 64, "Money report", { size: 24, bold: true, color: BLUE });
 	const status = r.isComplete ? "complete month" : `so far, until ${longDate(r.generatedOn)}`;
-	pdf.text(LEFT, 74, `${longDate(r.month.periodStart)} – ${longDate(r.month.periodEnd)}  ·  ${status}`, { size: 11, color: WHITE });
-	pdf.text(RIGHT, 48, `Generated ${longDate(r.generatedOn)}`, { size: 9, color: WHITE, align: "right" });
+	pdf.text(LEFT, 84, `${longDate(r.month.periodStart)} – ${longDate(r.month.periodEnd)}  ·  ${status}`, { size: 10.5, color: GREY });
+	pdf.line(LEFT, 98, RIGHT, 98, { color: BLUE, width: 2 });
 
-	pdf.rect(LEFT, 116, RIGHT - LEFT, 62, { fill: v.good ? [0.91, 0.96, 0.92] : [0.99, 0.91, 0.91] });
-	pdf.rect(LEFT, 116, 6, 62, { fill: accent });
-	pdf.text(LEFT + 20, 141, v.title, { size: 17, bold: true, color: accent });
-	pdf.text(LEFT + 20, 162, fitText(v.sentence, RIGHT - LEFT - 34, 10.5), { size: 10.5, color: INK });
+	pdf.rect(LEFT, 116, 4, 44, { fill: BLUE });
+	pdf.text(LEFT + 16, 134, v.title, { size: 16, bold: true, color: BLUE });
+	pdf.text(LEFT + 16, 152, fitText(v.sentence, RIGHT - LEFT - 20, 10), { size: 10, color: BLACK });
 
-	const figures: [string, string, RGB][] = [
-		["Spent", usd(r.spentCents), INK],
-		["Saved", usd(r.numbers.savedCents), r.numbers.goalMet ? GREEN : RED],
-		[r.numbers.overByCents > 0 ? "Over by" : "Left to spend", usd(r.numbers.overByCents > 0 ? r.numbers.overByCents : r.numbers.leftToSpendCents), r.numbers.overByCents > 0 ? RED : INK],
+	const figures: [string, string][] = [
+		["Spent", usd(r.spentCents)],
+		["Saved", usd(r.numbers.savedCents)],
+		[r.numbers.overByCents > 0 ? "Over by" : "Left to spend", usd(r.numbers.overByCents > 0 ? r.numbers.overByCents : r.numbers.leftToSpendCents)],
 	];
 	const colW = (RIGHT - LEFT) / 3;
-	figures.forEach(([label, value, c], i) => {
-		pdf.text(LEFT + i * colW, 206, label, { size: 9.5, color: SOFT });
-		pdf.text(LEFT + i * colW, 232, value, { size: 22, bold: true, color: c });
+	figures.forEach(([label, value], i) => {
+		pdf.text(LEFT + i * colW, 192, label, { size: 9.5, color: GREY });
+		pdf.text(LEFT + i * colW, 216, value, { size: 20, bold: true, color: BLACK });
 	});
 
 	const left: [string, string][] = [
-		[r.month.isFirst ? "Budget (money you had left)" : "Budget (salary)", usd(r.month.budgetCents)],
+		[r.month.isFirst ? "Budget (first month)" : "Budget (salary)", usd(r.month.budgetCents)],
 		["Savings goal", usd(r.month.savingsGoalCents)],
 		["Money to spend", usd(r.numbers.spendableCents)],
-		["Spent on daily things", usd(r.dailyCents)],
-		["Spent on big things", usd(r.bigCents)],
-		["Total spent", usd(r.spentCents)],
+		["Daily things", usd(r.dailyCents)],
+		["Big things", usd(r.bigCents)],
 	];
 	const right: [string, string][] = [
 		["Daily limit", usd(r.dailyLimitCents)],
 		["Days within the limit", `${r.daysWithinLimit} of ${r.days.length}`],
-		["Days over the limit", String(r.daysOverLimit)],
 		["Average a day", usd(r.averagePerDayCents)],
 		["Highest day", r.highestDay ? `${usd(r.highestDay.dailyCents + r.highestDay.bigCents)} (${shortDate(r.highestDay.date)})` : "–"],
 		["Expenses logged", String(r.expenses.length)],
@@ -116,71 +103,48 @@ export function renderBill(r: Report): Uint8Array {
 	for (const [col, rows] of [[0, left], [1, right]] as const) {
 		const x = LEFT + col * (half + 30);
 		rows.forEach(([label, value], i) => {
-			const y = 270 + i * 20;
-			pdf.text(x, y, label, { size: 10, color: SOFT });
-			pdf.text(x + half, y, value, { size: 10, bold: true, align: "right" });
+			const y = 252 + i * 19;
+			pdf.text(x, y, label, { size: 10, color: GREY });
+			pdf.text(x + half, y, value, { size: 10, bold: true, color: BLACK, align: "right" });
 			pdf.line(x, y + 6, x + half, y + 6, { color: LINE, width: 0.5 });
 		});
 	}
 
-	const chartTop = 420;
-	const chartH = 140;
+	const chartTop = 384;
+	const chartH = 130;
 	const chartBottom = chartTop + chartH;
-	pdf.text(LEFT, chartTop - 14, "Daily spending (big expenses not included)", { size: 11, bold: true });
+	pdf.text(LEFT, chartTop - 14, "Daily spending", { size: 11, bold: true, color: BLACK });
 	const maxValue = Math.max(r.dailyLimitCents * 1.25, ...r.days.map((d) => d.dailyCents), 1);
 	const slot = (RIGHT - LEFT) / Math.max(r.days.length, 1);
 	const barW = Math.max(2, slot * 0.7);
 	r.days.forEach((d, i) => {
 		const h = (d.dailyCents / maxValue) * chartH;
 		const x = LEFT + i * slot + (slot - barW) / 2;
-		if (h > 0) pdf.rect(x, chartBottom - h, barW, h, { fill: d.dailyCents > r.dailyLimitCents ? RED : BLUE });
+		if (h > 0) pdf.rect(x, chartBottom - h, barW, h, { fill: d.dailyCents > r.dailyLimitCents ? BLACK : BLUE });
 		const dayNumber = Number(d.date.slice(8, 10));
-		if (i === 0 || dayNumber === 1 || i % 5 === 0) pdf.text(x + barW / 2, chartBottom + 12, String(dayNumber), { size: 7.5, color: SOFT, align: "center" });
+		if (i === 0 || dayNumber === 1 || i % 5 === 0) pdf.text(x + barW / 2, chartBottom + 12, String(dayNumber), { size: 7.5, color: GREY, align: "center" });
 	});
-	pdf.line(LEFT, chartBottom, RIGHT, chartBottom, { color: SOFT, width: 0.75 });
+	pdf.line(LEFT, chartBottom, RIGHT, chartBottom, { color: GREY, width: 0.75 });
 	const limitY = chartBottom - (r.dailyLimitCents / maxValue) * chartH;
-	pdf.line(LEFT, limitY, RIGHT, limitY, { color: RED, width: 1, dash: [4, 3] });
-	pdf.text(RIGHT, limitY - 4, `limit ${usd(r.dailyLimitCents)}`, { size: 8, color: RED, align: "right" });
+	pdf.line(LEFT, limitY, RIGHT, limitY, { color: BLACK, width: 0.75, dash: [4, 3] });
+	pdf.text(RIGHT, limitY - 4, `limit ${usd(r.dailyLimitCents)}`, { size: 8, color: BLACK, align: "right" });
+	pdf.text(LEFT, chartBottom + 26, "Blue: within the limit   Black: over the limit   Big expenses not included", { size: 8, color: GREY });
 
-	let y = 614;
-	pdf.text(LEFT, y, "Where the money went", { size: 11, bold: true });
-	y += 18;
-	if (r.topItems.length === 0) pdf.text(LEFT, y, "No expenses recorded.", { size: 10, color: SOFT });
-	for (const item of r.topItems) {
+	let y = 578;
+	pdf.text(LEFT, y, "Where the money went", { size: 11, bold: true, color: BLACK });
+	y += 20;
+	if (r.topItems.length === 0) pdf.text(LEFT, y, "No expenses recorded.", { size: 10, color: GREY });
+	for (const item of r.topItems.slice(0, TOP_ITEMS)) {
 		const share = r.spentCents > 0 ? item.totalCents / r.spentCents : 0;
-		pdf.text(LEFT, y, fitText(item.description, 170, 10), { size: 10 });
-		pdf.text(LEFT + 200, y, `${item.count}×`, { size: 10, color: SOFT, align: "right" });
-		pdf.rect(LEFT + 215, y - 8, 200 * share, 9, { fill: BLUE });
-		pdf.text(LEFT + 422, y, `${Math.round(share * 100)}%`, { size: 9, color: SOFT });
-		pdf.text(RIGHT, y, usd(item.totalCents), { size: 10, bold: true, align: "right" });
-		y += 18;
+		pdf.text(LEFT, y, fitText(item.description, 160, 10), { size: 10, color: BLACK });
+		pdf.text(LEFT + 190, y, `${item.count}×`, { size: 10, color: GREY, align: "right" });
+		pdf.rect(LEFT + 205, y - 8, 190 * share, 9, { fill: BLUE });
+		pdf.text(LEFT + 402, y, `${Math.round(share * 100)}%`, { size: 9, color: GREY });
+		pdf.text(RIGHT, y, usd(item.totalCents), { size: 10, bold: true, color: BLACK, align: "right" });
+		y += 19;
 	}
 
-	const rowsPerPage = 46;
-	const pagesNeeded = Math.max(1, Math.ceil(r.expenses.length / rowsPerPage));
-	const totalPages = 1 + (r.expenses.length > 0 ? pagesNeeded : 0);
-	footer(pdf, 1, totalPages, r);
-	for (let p = 0; p < pagesNeeded && r.expenses.length > 0; p++) {
-		pdf.addPage();
-		pdf.text(LEFT, 56, p === 0 ? "All expenses" : "All expenses (continued)", { size: 18, bold: true });
-		const cols = { date: LEFT, desc: LEFT + 78, orig: LEFT + 395, usd: LEFT + 470, big: LEFT + 482 };
-		pdf.text(cols.date, 84, "Date", { size: 9, bold: true, color: SOFT });
-		pdf.text(cols.desc, 84, "Description", { size: 9, bold: true, color: SOFT });
-		pdf.text(cols.orig, 84, "Amount", { size: 9, bold: true, color: SOFT, align: "right" });
-		pdf.text(cols.usd, 84, "In USD", { size: 9, bold: true, color: SOFT, align: "right" });
-		pdf.line(LEFT, 90, RIGHT, 90, { color: SOFT, width: 0.75 });
-		let lastDate = "";
-		r.expenses.slice(p * rowsPerPage, (p + 1) * rowsPerPage).forEach((e, i) => {
-			const rowY = 106 + i * 15;
-			if (i % 2 === 1) pdf.rect(LEFT, rowY - 10.5, RIGHT - LEFT, 15, { fill: [0.96, 0.965, 0.975] });
-			if (e.localDate !== lastDate) pdf.text(cols.date, rowY, shortDate(e.localDate), { size: 9.5 });
-			lastDate = e.localDate;
-			pdf.text(cols.desc, rowY, fitText(e.description, 260, 9.5), { size: 9.5 });
-			pdf.text(cols.orig, rowY, formatAmount(e.originalAmount, e.currency), { size: 9.5, color: SOFT, align: "right" });
-			pdf.text(cols.usd, rowY, usd(e.usdCents), { size: 9.5, bold: true, align: "right" });
-			if (e.isBig) pdf.text(cols.big, rowY, "big", { size: 8, color: RED });
-		});
-		footer(pdf, p + 2, totalPages, r);
-	}
+	pdf.line(LEFT, 790, RIGHT, 790, { color: LINE });
+	pdf.text(LEFT, 806, `Generated ${longDate(r.generatedOn)}  ·  send /export for every expense`, { size: 8, color: GREY });
 	return pdf.toBytes(`Money report ${r.month.periodStart}`);
 }

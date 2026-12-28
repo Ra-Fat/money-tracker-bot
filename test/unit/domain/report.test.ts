@@ -56,7 +56,7 @@ describe("renderBill (PDF)", () => {
 		const offsets = [...text.slice(xrefAt).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]));
 		offsets.forEach((off, i) => expect(text.slice(off, off + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
 		expect(text).toContain("(UNDER TARGET)");
-		expect(text).toContain("/Count 3");
+		expect(text).toContain("/Count 1");
 		if (process.env.SAMPLE_PDF) writeFileSync(process.env.SAMPLE_PDF, bytes);
 	});
 
