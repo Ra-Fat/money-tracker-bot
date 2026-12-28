@@ -72,7 +72,6 @@ export const HELP_TEXT = [
 export const PRIVACY_TEXT = [
 	"🔒 Privacy",
 	"I store only what you send me: your setup answers and your expenses, linked to your Telegram account number. Other users can never see them.",
-	"The person who runs this bot can technically see the database, so don't send anything you wouldn't want them to read.",
 	"/export downloads everything I have about you. /clear → Everything deletes all of it, right away.",
 ].join("\n\n");
 
