@@ -1,6 +1,6 @@
 // The Worker's entry point. Cloudflare calls:
 //   fetch     for every HTTP request (Telegram's webhook)  -> http/webhook.ts
-//   scheduled at the cron times in wrangler.jsonc           -> jobs/scheduler.ts
+//   scheduled every minute (wrangler.jsonc triggers)        -> jobs/scheduler.ts
 
 import { handleRequest } from "./http/webhook";
 import { runScheduled } from "./jobs/scheduler";
@@ -10,6 +10,6 @@ export default {
 
 	// waitUntil keeps the Worker alive until the messages are sent.
 	async scheduled(controller, env, ctx): Promise<void> {
-		ctx.waitUntil(runScheduled(controller.cron, controller.scheduledTime, env));
+		ctx.waitUntil(runScheduled(controller.scheduledTime, env));
 	},
 } satisfies ExportedHandler<Env>;

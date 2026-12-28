@@ -10,6 +10,6 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 //    so without this, rows saved by one test would leak into the next.
 beforeEach(async () => {
 	await env.DB.batch(
-		["expenses", "no_spend_days", "months", "settings", "conversation"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+		["expenses", "no_spend_days", "months", "settings", "conversation", "job_runs"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
 	);
 });

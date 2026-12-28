@@ -4,7 +4,6 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBot } from "../../src/bot/create-bot";
-import { CRONS } from "../../src/config/constants";
 import { Database } from "../../src/db/database";
 import { runScheduled } from "../../src/jobs/scheduler";
 
@@ -143,7 +142,7 @@ describe("savings suggestion", () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(new Date("2027-01-25T02:00:00Z"));
 		await setUp();
-		await runScheduled(CRONS.payday, Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
+		await runScheduled(Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
 		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("4", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
@@ -213,10 +212,10 @@ describe("monthly bill (PDF)", () => {
 
 	it("the last night of the month attaches the bill after the summary", async () => {
 		await setUp();
-		await runScheduled(CRONS.nightly, Date.parse("2027-01-24T16:59:00Z"), env);
+		await runScheduled(Date.parse("2027-01-24T16:59:00Z"), env);
 		expect(sent.slice(-2).map((c) => c.method)).toEqual(["sendMessage", "sendDocument"]);
 		sent = [];
-		await runScheduled(CRONS.nightly, Date.parse("2027-01-10T16:59:00Z"), env); // a normal night
+		await runScheduled(Date.parse("2027-01-10T16:59:00Z"), env); // a normal night
 		expect(sent.map((c) => c.method)).toEqual(["sendMessage"]);
 	});
 });
@@ -245,20 +244,20 @@ describe("scheduled messages", () => {
 	it("9 PM: reminds only when nothing is logged, and 'Spent nothing' works", async () => {
 		await setUp();
 		sent = [];
-		await runScheduled(CRONS.reminder, at("2026-12-26T14:00:00Z"), env);
+		await runScheduled(at("2026-12-26T14:00:00Z"), env);
 		expect(sent.at(-1)!.body.text).toContain("Nothing logged today");
 		await tap("nospend:2026-12-26");
 		expect(await db.noSpend.hasLoggedOn("2026-12-26")).toBe(true);
 
 		sent = [];
-		await runScheduled(CRONS.reminder, at("2026-12-26T14:00:00Z"), env);
+		await runScheduled(at("2026-12-26T14:00:00Z"), env);
 		expect(sent).toEqual([]); // already logged: no reminder
 	});
 
 	it("11:59 PM: day summary; month result on the day before payday", async () => {
 		await setUp();
 		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000); // Jan 24
-		await runScheduled(CRONS.nightly, at("2027-01-24T16:59:00Z"), env);
+		await runScheduled(at("2027-01-24T16:59:00Z"), env);
 		const text = lastText(); // the summary (the PDF is sent right after it)
 		expect(text).toContain("🌙 Day summary, Sun, Jan 24");
 		expect(text).toContain("📊 Month result");
@@ -267,7 +266,7 @@ describe("scheduled messages", () => {
 
 	it("8 AM on payday: new month from last month's values, then the questions", async () => {
 		await setUp();
-		await runScheduled(CRONS.payday, at("2027-01-25T01:00:00Z"), env);
+		await runScheduled(at("2027-01-25T01:00:00Z"), env);
 		expect(await db.months.get("2027-01-25")).toMatchObject({ budgetCents: 50000, savingsGoalCents: 10000, isFirst: false });
 		expect(sent.at(-1)!.body.text).toContain("💰 Payday!");
 
@@ -279,10 +278,10 @@ describe("scheduled messages", () => {
 	});
 
 	it("stays quiet on other days and before setup", async () => {
-		await runScheduled(CRONS.nightly, at("2026-12-26T16:59:00Z"), env); // no settings
+		await runScheduled(at("2026-12-26T16:59:00Z"), env); // no settings
 		await setUp();
 		sent = [];
-		await runScheduled(CRONS.payday, at("2027-01-10T01:00:00Z"), env); // not payday
+		await runScheduled(at("2027-01-10T01:00:00Z"), env); // not payday
 		expect(sent).toEqual([]);
 	});
 });
@@ -328,8 +327,70 @@ describe("many users", () => {
 		await setUp(OWNER);
 		await setUp(DARA);
 		sent = [];
-		await runScheduled(CRONS.reminder, Date.parse("2026-12-26T14:00:00Z"), env);
+		await runScheduled(Date.parse("2026-12-26T14:00:00Z"), env);
 		const chats = sent.filter((c) => c.method === "sendMessage").map((c) => Number(c.body.chat_id)).sort();
 		expect(chats).toEqual([OWNER, DARA]);
+	});
+});
+
+describe("scheduled messages in batches", () => {
+	const at = (iso: string) => Date.parse(iso);
+
+	async function setUpMany(count: number) {
+		// Insert settings directly: 25 full setups through the bot would be slow.
+		for (let id = 100; id < 100 + count; id++) {
+			await new Database(env.DB, id).settings
+				.saveStatement({ salaryCents: 50000, payday: 25, savingsGoalCents: 0, dailyLimitCents: 1000, rielPerDollar: 4000 }, "2026-12-01T00:00:00Z")
+				.run();
+		}
+	}
+	const reminders = () => sent.filter((c) => c.method === "sendMessage").length;
+
+	it("sends 20 per minute until everyone has it, never twice", async () => {
+		await setUpMany(25);
+		await runScheduled(at("2026-12-26T14:00:00Z"), env);
+		expect(reminders()).toBe(20);
+		await runScheduled(at("2026-12-26T14:01:00Z"), env);
+		expect(reminders()).toBe(25);
+		await runScheduled(at("2026-12-26T14:02:00Z"), env);
+		expect(reminders()).toBe(25);
+		await runScheduled(at("2026-12-26T15:00:00Z"), env); // window over
+		expect(reminders()).toBe(25);
+	});
+
+	it("does nothing (not even a database call) outside the job windows", async () => {
+		await setUpMany(3);
+		await runScheduled(at("2026-12-26T10:00:00Z"), env);
+		expect(sent).toEqual([]);
+	});
+
+	it("stops messaging someone who blocked the bot", async () => {
+		await setUpMany(2);
+		vi.mocked(globalThis.fetch).mockImplementationOnce(async () =>
+			new Response(JSON.stringify({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }), {
+				status: 403,
+				headers: { "content-type": "application/json" },
+			}),
+		);
+		await runScheduled(at("2026-12-26T14:00:00Z"), env); // user 100 -> 403, user 101 -> ok
+		const blocked = await env.DB.prepare("SELECT user_id FROM settings WHERE blocked_at IS NOT NULL").all<{ user_id: number }>();
+		expect(blocked.results.map((r) => r.user_id)).toEqual([100]);
+
+		sent = [];
+		await runScheduled(at("2026-12-27T14:00:00Z"), env); // next day: only 101
+		expect(sent.map((c) => Number(c.body.chat_id))).toEqual([101]);
+
+		await send("hi again", 100); // writing to the bot unblocks them
+		const still = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE blocked_at IS NOT NULL").first<{ n: number }>();
+		expect(still?.n).toBe(0);
+	});
+
+	it("draws at most 2 PDF bills per run; the rest wait for the next minute", async () => {
+		await setUpMany(3);
+		await runScheduled(at("2027-01-24T16:59:00Z"), env); // the night before payday (25th)
+		expect(sent.filter((c) => c.method === "sendDocument").length).toBe(2);
+		await runScheduled(at("2027-01-24T17:00:00Z"), env);
+		expect(sent.filter((c) => c.method === "sendDocument").length).toBe(3);
+		expect(sent.filter((c) => c.method === "sendMessage").length).toBe(3); // one summary each
 	});
 });
