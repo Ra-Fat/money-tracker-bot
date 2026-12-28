@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, looksLikeAnswer, ordinal, question, type Data, type Step } from "../../../src/bot/conversation";
 
-// Feeds answers one by one, like you typing them, and returns the final data.
 function run(start: Step, answers: string[], data: Data = {}) {
 	let step: Step | null = start;
 	for (const text of answers) {
@@ -17,7 +16,7 @@ function run(start: Step, answers: string[], data: Data = {}) {
 describe("setup questions", () => {
 	it("walks through all 4 questions and collects the answers", () => {
 		const { step, data } = run("setup:salary", ["500", "25", "100", "10"]);
-		expect(step).toBeNull(); // finished after the daily limit
+		expect(step).toBeNull();
 		expect(data).toEqual({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
 	});
 

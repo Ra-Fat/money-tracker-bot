@@ -1,6 +1,3 @@
-// Turns data into the text the bot sends you.
-// Pure functions: data in, text out. No Telegram here, so it's easy to test.
-
 import { daysBetween } from "../domain/dates";
 import { LEVEL_EMOJI } from "../domain/money";
 import { everyLabel, type Suggestion } from "../domain/suggest";
@@ -8,21 +5,14 @@ import { formatAmount, usd } from "../lib/format-money";
 import type { Expense, NewExpense } from "../models";
 import type { Snapshot } from "../services/ledger.service";
 
-// Re-exported so callers can get every text helper from one place.
 export { formatAmount, usd };
 
-// One saved expense: "• lunch — 8,000៛ ($2.00)", "• shoes — $25.00 (big)".
 export function formatExpenseLine(e: Pick<NewExpense, "description" | "originalAmount" | "currency" | "usdCents" | "isBig">): string {
 	const original = formatAmount(e.originalAmount, e.currency);
 	const converted = e.currency === "KHR" ? ` (${usd(e.usdCents)})` : "";
 	return `• ${e.description} — ${original}${converted}${e.isBig ? " (big)" : ""}`;
 }
 
-// The status block shown after every expense, Undo, /today...
-//   🟢 Today: $3.50 of $10.00 · $6.50 left today
-//   Big today: $25.00 (month only)
-//   This month: $250.00 left to spend · 12 days left
-//   ⚠️ over-budget warning (never blocks, just tells you)
 export function formatStatus(s: Snapshot): string {
 	const lines: string[] = [];
 	const left = s.dailyLimitCents - s.dailySpentCents;
@@ -41,25 +31,20 @@ export function formatStatus(s: Snapshot): string {
 	return lines.join("\n");
 }
 
-// The reply after expenses are saved.
 export function formatSavedReply(expenses: NewExpense[], s: Snapshot): string {
 	return ["✅ Saved", ...expenses.map(formatExpenseLine), "", formatStatus(s)].join("\n");
 }
 
-// The message after tapping Undo.
 export function formatUndone(count: number, s: Snapshot): string {
 	return [`↩️ Undone: removed ${count} expense${count === 1 ? "" : "s"}.`, "", formatStatus(s)].join("\n");
 }
 
-// The reply when some lines could not be read. With several errors we remind
-// you of the all-or-nothing rule, so you know to resend the whole message.
 export function formatErrors(errors: string[]): string {
 	const list = errors.map((e) => `❌ ${e}`).join("\n");
 	if (errors.length === 1) return list;
 	return `${list}\n\nNothing was saved. Fix the lines and send the whole message again.`;
 }
 
-// The reply to /start (after setup).
 export const HELP_TEXT = [
 	"Send me what you spend, one per line:",
 	"",
@@ -84,7 +69,6 @@ export const HELP_TEXT = [
 	"/privacy — what is stored and how to delete it",
 ].join("\n");
 
-// Shown before the first setup and by /privacy.
 export const PRIVACY_TEXT = [
 	"🔒 Privacy",
 	"I store only what you send me: your setup answers and your expenses, linked to your Telegram account number. Other users can never see them.",
@@ -92,10 +76,8 @@ export const PRIVACY_TEXT = [
 	"/export downloads everything I have about you. /clear → Everything deletes all of it, right away.",
 ].join("\n\n");
 
-// Sent once when someone sends messages too fast.
 export const SLOW_DOWN_TEXT = "⏳ That's a lot of messages at once. Please wait a minute and try again.";
 
-// "2026-12-26" -> "Sat, Dec 26". The date is read as UTC so it never shifts.
 export function prettyDate(date: string): string {
 	return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
 		timeZone: "UTC",
@@ -105,13 +87,11 @@ export function prettyDate(date: string): string {
 	});
 }
 
-// /today: every expense today, then the usual status.
 export function formatToday(expenses: Expense[], s: Snapshot): string {
 	const list = expenses.length > 0 ? expenses.map(formatExpenseLine) : ["Nothing logged today yet."];
 	return [`📅 Today, ${prettyDate(s.date)}`, ...list, "", formatStatus(s)].join("\n");
 }
 
-// /month: the money month so far.
 export function formatMonth(s: Snapshot): string {
 	const { month, numbers } = s;
 	const totalDays = daysBetween(month.periodStart, month.periodEnd);
@@ -139,17 +119,15 @@ export function formatMonth(s: Snapshot): string {
 	return lines.join("\n");
 }
 
-// The 9 PM reminder when nothing is logged yet.
 export const REMINDER_TEXT = "📝 Nothing logged today yet. Did you spend anything?\nSend it now, or tap the button if you spent nothing.";
 
 export interface NightlyInput {
 	snapshot: Snapshot;
 	streak: number;
-	// Only on the day before payday: the month result.
+
 	totalSavedCents?: number;
 }
 
-// The 11:59 PM summary (+ the month result on the day before payday).
 export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyInput): string {
 	const { month, numbers } = s;
 	const lines = [
@@ -171,7 +149,6 @@ export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyI
 		return lines.join("\n");
 	}
 
-	// Last day of the money month: the result.
 	lines.push("", `📊 Month result: ${prettyDate(month.periodStart)} – ${prettyDate(month.periodEnd)}`);
 	lines.push(`Budget ${usd(month.budgetCents)} · spent ${usd(s.monthSpentCents)}`);
 	if (month.savingsGoalCents === 0) {
@@ -187,7 +164,6 @@ export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyI
 	return lines.join("\n");
 }
 
-// "Help me decide": the breakdown and the suggestion.
 export function formatSuggestion(s: Suggestion, salaryCents: number): string {
 	const lines = ["💡 Your regular costs in an average month:"];
 	for (const c of s.costs) {

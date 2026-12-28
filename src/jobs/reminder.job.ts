@@ -1,4 +1,3 @@
-// 9 PM: remind you only if nothing was logged today.
 import { REMINDER_TEXT } from "../views/messages";
 import { noSpendKeyboard } from "../bot/keyboards";
 import type { JobContext } from "./job-context";

@@ -1,33 +1,24 @@
-// The ledger: combines saved data (db) with the money rules (domain/money.ts)
-// and date rules (domain/dates.ts). Every total, status and streak the bot
-// shows comes from here; controllers and jobs never compute them themselves.
-
 import type { Database } from "../db/database";
 import { addDays, daysBetween, periodFor } from "../domain/dates";
 import { dailyLevel, monthNumbers, streakDays, type DailyLevel, type DayRecord, type MonthNumbers } from "../domain/money";
 import type { Month, Settings } from "../models";
 
-// Everything a reply needs to know about "today" and "this month".
 export interface Snapshot {
 	date: string;
-	dailySpentCents: number; // today, normal expenses
-	bigSpentCents: number; // today, big expenses
+	dailySpentCents: number;
+	bigSpentCents: number;
 	dailyLimitCents: number;
 	level: DailyLevel;
 	month: Month;
-	monthSpentCents: number; // this month, everything
-	monthBigCents: number; // this month, big only
+	monthSpentCents: number;
+	monthBigCents: number;
 	numbers: MonthNumbers;
-	daysLeft: number; // in this month, today included
+	daysLeft: number;
 }
 
 export class LedgerService {
 	constructor(private readonly db: Database) {}
 
-	// The month containing `date`. If it doesn't exist yet (a new month
-	// started), create it from the current settings, which hold last month's
-	// salary and goal unless you changed them. That is how "if I don't answer
-	// the payday question, use last month's" works.
 	async ensureMonth(settings: Settings, date: string): Promise<Month> {
 		const period = periodFor(date, settings.payday);
 		const existing = await this.db.months.get(period.start);
@@ -43,7 +34,6 @@ export class LedgerService {
 		return month;
 	}
 
-	// The month before the one containing `date` (null if there is none).
 	async previousMonth(settings: Settings, date: string): Promise<Month | null> {
 		const current = periodFor(date, settings.payday);
 		return this.db.months.get(periodFor(addDays(current.start, -1), settings.payday).start);
@@ -70,8 +60,6 @@ export class LedgerService {
 		};
 	}
 
-	// Days in a row (ending today) you logged and stayed within the daily
-	// limit. We look back at most 400 days, which is plenty for a streak.
 	async streak(settings: Settings, today: string): Promise<number> {
 		const from = addDays(today, -400);
 		const [dailyTotals, noSpend] = await Promise.all([
@@ -84,8 +72,6 @@ export class LedgerService {
 		return streakDays(today, settings.dailyLimitCents, days, (d) => addDays(d, -1));
 	}
 
-	// Money saved over every month so far: Σ (budget − spent) per month.
-	// The current month counts what is left right now.
 	async totalSaved(): Promise<number> {
 		const months = await this.db.months.all();
 		let total = 0;

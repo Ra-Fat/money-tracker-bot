@@ -1,6 +1,3 @@
-// The monthly report's numbers (pure): per-day totals, top items, days within
-// the limit... The PDF drawing lives in views/bill.view.ts.
-
 import { addDays, daysBetween } from "./dates";
 import type { Expense, Month } from "../models";
 import { monthNumbers, type MonthNumbers } from "./money";
@@ -20,13 +17,13 @@ export interface TopItem {
 export interface Report {
 	month: Month;
 	numbers: MonthNumbers;
-	isComplete: boolean; // the whole month is over (or it's its last day)
+	isComplete: boolean;
 	generatedOn: string;
 	dailyLimitCents: number;
 	spentCents: number;
 	dailyCents: number;
 	bigCents: number;
-	days: DayTotal[]; // every day from the start until today (or the end)
+	days: DayTotal[];
 	daysWithinLimit: number;
 	daysOverLimit: number;
 	averagePerDayCents: number;
@@ -39,7 +36,6 @@ export function buildReport(month: Month, expenses: Expense[], dailyLimitCents: 
 	const lastDay = today < month.periodEnd ? today : month.periodEnd;
 	const dayCount = Math.max(1, daysBetween(month.periodStart, lastDay));
 
-	// One entry per day, zero when nothing was spent.
 	const byDate = new Map<string, DayTotal>();
 	for (let i = 0; i < dayCount; i++) {
 		const date = addDays(month.periodStart, i);
@@ -56,7 +52,6 @@ export function buildReport(month: Month, expenses: Expense[], dailyLimitCents: 
 	const bigCents = days.reduce((s, d) => s + d.bigCents, 0);
 	const spentCents = dailyCents + bigCents;
 
-	// Group by description ("Lunch" and "lunch" together), biggest first.
 	const groups = new Map<string, TopItem>();
 	for (const e of expenses) {
 		const key = e.description.trim().toLowerCase();

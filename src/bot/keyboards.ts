@@ -1,6 +1,3 @@
-// The inline buttons the bot attaches to messages. The text after ":" in each
-// callback is what the button controllers match on.
-
 import { InlineKeyboard } from "grammy";
 import { usd } from "../views/messages";
 

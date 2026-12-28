@@ -1,6 +1,3 @@
-// /clear: step 1 picks what to delete, step 2 says exactly what will go and
-// asks to confirm. Nothing is deleted without the "Yes, delete" button.
-
 import type { Bot } from "grammy";
 import { type BotContext, plural, requireSettings, todayOf } from "../context";
 import { clearMenuKeyboard, confirmClearKeyboard, confirmResetKeyboard } from "../keyboards";
@@ -11,7 +8,6 @@ export function registerHistoryController(bot: Bot<BotContext>): void {
 		return ctx.reply("🗑 What do you want to delete?", { reply_markup: clearMenuKeyboard() });
 	});
 
-	// Step 2: confirm.
 	bot.callbackQuery(/^clear:(today|month|all|reset|cancel)$/, async (ctx) => {
 		await ctx.answerCallbackQuery();
 		const scope = ctx.match[1];
@@ -31,7 +27,6 @@ export function registerHistoryController(bot: Bot<BotContext>): void {
 		});
 	});
 
-	// Confirmed. The button carries the exact dates (or "reset").
 	bot.callbackQuery(/^clear!:(?:(\d{4}-\d{2}-\d{2}):(\d{4}-\d{2}-\d{2})|reset)$/, async (ctx) => {
 		await ctx.answerCallbackQuery();
 		if (!ctx.match[1]) {

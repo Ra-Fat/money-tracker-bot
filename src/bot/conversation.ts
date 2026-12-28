@@ -1,13 +1,3 @@
-// Questions the bot asks, and what it does with your answers.
-//
-// The bot is a "state machine": the database remembers which question it is
-// waiting for (the step) and the answers so far (data). Each answer either
-// moves to the next step or, on the last step, finishes.
-//
-// Pure functions: (step, data, your text) -> result. No database here, so every
-// path is easy to test. services/conversation.service.ts does the saving and
-// bot/ask.ts does the sending.
-
 import { DEFAULT_RIEL_PER_DOLLAR } from "../config/constants";
 import { addDays, periodFor } from "../domain/dates";
 import { toUsdCents } from "../domain/money";
@@ -15,11 +5,6 @@ import { parseAmount } from "../domain/parse";
 import { monthlyFromEvery, suggest, type Cost } from "../domain/suggest";
 import { formatSuggestion, usd } from "../views/messages";
 
-// "Help me decide": three quick questions, asked once each. The answers so
-// far live in data; data.costPart says which question is next.
-//   daily -> how much in a normal day (food, drinks, small things)
-//   fuel  -> fuel per week (or none)
-//   bills -> internet and phone per month (or none)
 type CostPart = "daily" | "fuel" | "bills";
 const NONE_WORDS = new Set(["none", "no", "nothing", "skip", "0"]);
 
@@ -61,7 +46,6 @@ function answerCosts(step: Step, data: Data, text: string): AnswerResult {
 	if (part === "daily") return { ok: true, data: { ...data, dailyCents: cents, costPart: "fuel" }, next: step };
 	if (part === "fuel") return { ok: true, data: { ...data, fuelCents: cents, costPart: "bills" }, next: step };
 
-	// Last answer: build the costs and the suggestion.
 	const costs = [cost("food & daily things", num(data, "dailyCents"), "day")];
 	if (num(data, "fuelCents") > 0) costs.push(cost("fuel", num(data, "fuelCents"), "week"));
 	if (cents > 0) costs.push(cost("internet & phone", cents, "month"));
@@ -77,8 +61,7 @@ function answerCosts(step: Step, data: Data, text: string): AnswerResult {
 		suggestedLimitCents: s.suggestedLimitCents,
 		freeCents: s.freeCents,
 	};
-	// In setup, go back to the savings question (now showing the suggestion).
-	// From /suggest, we're done: controllers/conversation.controller.ts shows it with "Use these" buttons.
+
 	return { ok: true, data: withSuggestion, next: step === "setup:costs" ? "setup:goal" : null };
 }
 
@@ -97,15 +80,14 @@ export type Data = Record<string, number | string>;
 
 export interface Question {
 	text: string;
-	// Optional buttons under the question: [label, answer it stands for].
+
 	buttons?: [label: string, answer: string][];
 }
 
 export type AnswerResult =
-	| { ok: true; data: Data; next: Step | null } // next = null: finished
-	| { ok: false; error: string }; // stay on this step, show the error
+	| { ok: true; data: Data; next: Step | null }
+	| { ok: false; error: string };
 
-// Words that mean "no savings goal" / "keep last month's value".
 const SKIP_WORDS = new Set(["skip", "no", "none", "0"]);
 const SAME_WORDS = new Set(["same", "keep"]);
 
@@ -113,7 +95,6 @@ function isWord(text: string, words: Set<string>): boolean {
 	return words.has(text.trim().toLowerCase());
 }
 
-// An amount answer converted to US cents (riel at the starting rate).
 function readCents(text: string, allowZero: boolean): { ok: true; cents: number } | { ok: false; error: string } {
 	const parsed = parseAmount(text, allowZero);
 	if (!parsed.ok) return parsed;
@@ -124,14 +105,11 @@ function num(data: Data, key: string): number {
 	return Number(data[key] ?? 0);
 }
 
-// "25" -> "25th", "1" -> "1st", "22" -> "22nd".
 export function ordinal(n: number): string {
 	const teen = n % 100 >= 11 && n % 100 <= 13;
 	const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
 	return `${n}${suffix}`;
 }
-
-// ------------------------------------------------------------------ questions
 
 export function question(step: Step, data: Data, today: string): Question {
 	switch (step) {
@@ -140,7 +118,6 @@ export function question(step: Step, data: Data, today: string): Question {
 		case "setup:payday":
 			return { text: "2/4 Which day of the month do you get paid? Send a number from 1 to 31." };
 		case "setup:goal": {
-			// After "Help me decide", the question shows the suggestion and offers it.
 			if (data.suggestionText) {
 				const buttons: [string, string][] = [];
 				const goal = num(data, "suggestedGoalCents");
@@ -170,8 +147,7 @@ export function question(step: Step, data: Data, today: string): Question {
 				? { text: "4/4 Last one: what is your daily spending limit? Tap the suggestion or type your own.", buttons: [[`Use ${usd(limit)} a day (suggested)`, String(limit / 100)]] }
 				: { text: "4/4 Last one: what is your daily spending limit? Example: 10" };
 		}
-		// No longer asked (removed 2026-12-26). Kept only so a setup that was
-		// waiting on this question when the update went live can still finish.
+
 		case "setup:left": {
 			const nextPayday = addDays(periodFor(today, num(data, "payday")).end, 1);
 			return {
@@ -193,8 +169,6 @@ export function question(step: Step, data: Data, today: string): Question {
 			};
 	}
 }
-
-// -------------------------------------------------------------------- answers
 
 export function answer(step: Step, data: Data, text: string): AnswerResult {
 	switch (step) {
@@ -222,7 +196,7 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 		case "setup:limit": {
 			const r = readCents(text, false);
 			if (!r.ok) return r;
-			return { ok: true, data: { ...data, dailyLimitCents: r.cents }, next: null }; // last question
+			return { ok: true, data: { ...data, dailyLimitCents: r.cents }, next: null };
 		}
 		case "setup:left": {
 			const r = readCents(text, true);
@@ -252,7 +226,6 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 	}
 }
 
-// A savings goal: "skip"/"0" = none; otherwise an amount no bigger than the salary.
 function readGoal(text: string, salaryCents: number): { ok: true; cents: number } | { ok: false; error: string } {
 	if (isWord(text, SKIP_WORDS)) return { ok: true, cents: 0 };
 	const r = readCents(text, true);
@@ -263,8 +236,6 @@ function readGoal(text: string, salaryCents: number): { ok: true; cents: number 
 	return r;
 }
 
-// Is this text a possible answer at all? Used during the payday questions,
-// where any other text (like "lunch 3") is treated as an expense instead.
 export function looksLikeAnswer(text: string): boolean {
 	return isWord(text, SKIP_WORDS) || isWord(text, SAME_WORDS) || parseAmount(text, true).ok;
 }

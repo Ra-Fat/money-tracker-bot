@@ -1,7 +1,3 @@
-// Setup and every settings change (/salary, /save, /limit, /rate, the payday
-// answers, "Use these" from /suggest). The rules for what is allowed live
-// here; controllers only read your input and show the result.
-
 import { DEFAULT_RIEL_PER_DOLLAR, RATE_MAX, RATE_MIN } from "../config/constants";
 import type { Database } from "../db/database";
 import { usd } from "../lib/format-money";
@@ -9,7 +5,6 @@ import { daysBetween, periodFor } from "../domain/dates";
 import type { Month, Settings } from "../models";
 import type { LedgerService, Snapshot } from "./ledger.service";
 
-// A change either fails with a message for you, or succeeds with today's status.
 export type ChangeResult<Extra = object> = { ok: false; error: string } | ({ ok: true; snapshot: Snapshot } & Extra);
 
 export interface SetupAnswers {
@@ -17,7 +12,7 @@ export interface SetupAnswers {
 	payday: number;
 	savingsGoalCents: number;
 	dailyLimitCents: number;
-	leftCents?: number; // only from the old "money left" question (setups started before it was removed)
+	leftCents?: number;
 }
 
 export interface SetupResult {
@@ -36,7 +31,6 @@ export class SettingsService {
 		return this.db.settings.get();
 	}
 
-	// Telegram refused a message because this person blocked the bot.
 	markBlocked(): Promise<void> {
 		return this.db.settings.markBlocked(new Date().toISOString());
 	}
@@ -45,9 +39,6 @@ export class SettingsService {
 		return this.db.settings.markActive();
 	}
 
-	// Saves the setup answers. The first month is special: it starts mid-month,
-	// so its budget is your daily limit for each day left until payday, and the
-	// savings goal starts from your next payday.
 	async completeSetup(answers: SetupAnswers, today: string): Promise<SetupResult> {
 		const settings: Settings = {
 			salaryCents: answers.salaryCents,
@@ -65,7 +56,7 @@ export class SettingsService {
 			savingsGoalCents: 0,
 			isFirst: true,
 		};
-		// Both rows in one transaction: setup is saved completely or not at all.
+
 		await this.db.transaction([
 			this.db.settings.saveStatement(settings, new Date().toISOString()),
 			this.db.months.saveStatement(firstMonth),
@@ -73,8 +64,6 @@ export class SettingsService {
 		return { settings, firstMonth, daysLeft };
 	}
 
-	// The 8 AM payday answers. They update the month the question was about
-	// (saved when it was asked), even if you answer a day later.
 	async applyPaydayAnswers(salaryCents: number, savingsGoalCents: number, periodStart: string, today: string): Promise<boolean> {
 		const settings = await this.db.settings.get();
 		if (!settings) return false;
@@ -85,8 +74,6 @@ export class SettingsService {
 		return true;
 	}
 
-	// This month's budget follows the salary, except the first month, whose
-	// budget was worked out from your daily limit.
 	async changeSalary(settings: Settings, cents: number, today: string): Promise<ChangeResult<{ appliesNextMonth: boolean }>> {
 		const month = await this.ledger.ensureMonth(settings, today);
 		if (!month.isFirst && month.savingsGoalCents > cents) {
@@ -117,7 +104,6 @@ export class SettingsService {
 		return { ok: true, snapshot: await this.ledger.snapshot({ ...settings, dailyLimitCents: cents }, today) };
 	}
 
-	// Only new expenses use the new rate; saved ones keep theirs.
 	async changeRate(rate: number): Promise<{ ok: true } | { ok: false; error: string }> {
 		if (!Number.isInteger(rate) || rate < RATE_MIN || rate > RATE_MAX) {
 			return { ok: false, error: "Send the number of riel per $1, between 1,000 and 20,000. Example: /rate 4100" };
@@ -126,8 +112,6 @@ export class SettingsService {
 		return { ok: true };
 	}
 
-	// "Use these" from /suggest. The goal applies to this month too, unless it's
-	// the first month or bigger than this month's budget.
 	async applySuggestion(goalCents: number, limitCents: number, today: string): Promise<ChangeResult<{ goalStartsNextMonth: boolean }> | null> {
 		const settings = await this.db.settings.get();
 		if (!settings) return null;

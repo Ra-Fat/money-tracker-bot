@@ -1,9 +1,5 @@
-// SQL for the `settings` table: one row per person who finished setup.
-// Every query is limited to this repository's user.
 import type { EditableSetting, Settings } from "../../models";
 
-// Each editable setting mapped to its column. Column names in SQL come only
-// from this fixed list, never from user input.
 const COLUMNS: Record<EditableSetting, string> = {
 	salaryCents: "salary_cents",
 	savingsGoalCents: "savings_goal_cents",
@@ -28,9 +24,6 @@ export class SettingsRepository {
 			.first<Settings>();
 	}
 
-	// Insert the row, or replace it if it exists. Returned as a statement (not
-	// run) so it can join a transaction with other statements. Saving settings
-	// also clears blocked_at: if you set up again, you clearly use the bot.
 	saveStatement(s: Settings, now: string): D1PreparedStatement {
 		return this.db
 			.prepare(
@@ -49,8 +42,6 @@ export class SettingsRepository {
 		await this.db.prepare(`UPDATE settings SET ${COLUMNS[field]} = ? WHERE user_id = ?`).bind(value, this.userId).run();
 	}
 
-	// Telegram said this person blocked the bot: stop scheduled messages.
-	// Any message from them later clears it (see markActive).
 	async markBlocked(now: string): Promise<void> {
 		await this.db.prepare(`UPDATE settings SET blocked_at = ? WHERE user_id = ?`).bind(now, this.userId).run();
 	}

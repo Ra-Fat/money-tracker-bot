@@ -1,5 +1,3 @@
-// SQL for the `no_spend_days` table: days you tapped "Spent nothing today".
-// Every query is limited to this repository's user.
 export class NoSpendRepository {
 	constructor(
 		private readonly db: D1Database,
@@ -21,7 +19,6 @@ export class NoSpendRepository {
 		return new Set(results.map((r) => r.date));
 	}
 
-	// Logged = at least one expense OR "Spent nothing" tapped that day.
 	async hasLoggedOn(date: string): Promise<boolean> {
 		const row = await this.db
 			.prepare(

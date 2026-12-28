@@ -1,6 +1,3 @@
-// The question-and-answer flows: setup (/start, /setup), the payday
-// questions, and /suggest. Also /cancel and the question buttons.
-
 import type { Bot } from "grammy";
 import { HELP_TEXT, PRIVACY_TEXT, usd } from "../../views/messages";
 import { ask } from "../ask";
@@ -9,20 +6,16 @@ import { answer, isSetupStep, isStep, ordinal, type Data, type Step } from "../c
 import { applySuggestionKeyboard } from "../keyboards";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
-	// /start: the privacy note and setup the first time, help afterwards.
 	bot.command("start", async (ctx) => {
 		if (await ctx.services.settings.get()) return ctx.reply(HELP_TEXT);
 		await ctx.reply(`👋 Welcome! I help you track what you spend, in dollars and riel.\n\n${PRIVACY_TEXT}`);
 		return startSetup(ctx);
 	});
 
-	// /privacy: what is stored and how to delete it. Works before setup too.
 	bot.command("privacy", (ctx) => ctx.reply(PRIVACY_TEXT));
 
-	// /setup: answer the setup questions again (expenses are kept).
 	bot.command("setup", (ctx) => startSetup(ctx));
 
-	// /cancel: stop answering an open question (not the first setup).
 	bot.command("cancel", async (ctx) => {
 		const conv = await ctx.services.conversation.current();
 		if (!conv) return ctx.reply("There's nothing to cancel.");
@@ -33,14 +26,13 @@ export function registerConversationController(bot: Bot<BotContext>): void {
 		return ctx.reply("Cancelled.");
 	});
 
-	// Question buttons (Skip, Same, ...): treated exactly like typing the answer.
 	bot.callbackQuery(/^conv:(.+)$/, async (ctx) => {
 		const conv = await ctx.services.conversation.current();
 		if (!conv || !isStep(conv.step)) {
 			return ctx.answerCallbackQuery({ text: "That question is already answered." });
 		}
 		await ctx.answerCallbackQuery();
-		await ctx.editMessageReplyMarkup(); // remove the buttons from the old question
+		await ctx.editMessageReplyMarkup();
 		return handleAnswer(ctx, conv.step, conv.data as Data, ctx.match[1] ?? "");
 	});
 }
@@ -49,8 +41,6 @@ function startSetup(ctx: BotContext): Promise<void> {
 	return ask(ctx.api, ctx.chat!.id, ctx.services, "setup:salary", {}, todayOf(ctx));
 }
 
-// Applies one answer to the question we're waiting for: ask the next
-// question, or finish the flow on the last answer.
 export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text: string): Promise<void> {
 	const today = todayOf(ctx);
 	if (text.trim().toLowerCase() === "cancel" && !isSetupStep(step)) {
@@ -101,7 +91,6 @@ async function finishSetup(ctx: BotContext, data: Data, today: string): Promise<
 	);
 }
 
-// /suggest finished: show the suggestion with a button to apply it.
 async function finishSuggest(ctx: BotContext, data: Data): Promise<void> {
 	await ctx.reply(String(data.suggestionText), {
 		reply_markup: applySuggestionKeyboard(Number(data.suggestedGoalCents), Number(data.suggestedLimitCents)),

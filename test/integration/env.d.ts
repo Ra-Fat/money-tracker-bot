@@ -1,4 +1,3 @@
-// Types for the test-only binding and the cloudflare:test module.
 /// <reference types="@cloudflare/vitest-plugin/types" />
 declare namespace Cloudflare {
 	interface Env {

@@ -1,5 +1,3 @@
-// SQL for the `conversation` table: the question the bot is waiting for this
-// user to answer (one row per user at most).
 import type { Conversation } from "../../models";
 
 export class ConversationRepository {

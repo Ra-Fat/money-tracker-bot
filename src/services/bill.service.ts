@@ -1,6 +1,3 @@
-// The monthly bill: collects a month's expenses, computes the report
-// (domain/report.ts) and draws it as a PDF (views/bill.view.ts).
-
 import type { Database } from "../db/database";
 import { buildReport, type Report } from "../domain/report";
 import type { Month, Settings } from "../models";

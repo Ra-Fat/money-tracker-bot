@@ -58,7 +58,7 @@ describe("ExpenseRepository", () => {
 		expect((await db.expenses.listOn("2026-12-26")).map((e) => e.description)).toEqual(["lunch", "shoes", "coffee"]);
 
 		expect(await db.expenses.deleteBatch("b1")).toBe(2);
-		expect(await db.expenses.deleteBatch("b1")).toBe(0); // already undone
+		expect(await db.expenses.deleteBatch("b1")).toBe(0);
 		expect(await db.expenses.totalsBetween("2026-12-26", "2026-12-26")).toEqual({ dailyCents: 150, bigCents: 0 });
 	});
 
@@ -69,7 +69,7 @@ describe("ExpenseRepository", () => {
 	});
 
 	it("rejects the whole batch if one row is invalid (transaction)", async () => {
-		const bad = expense({ description: "bad", originalAmount: -5 }); // violates CHECK (original_amount > 0)
+		const bad = expense({ description: "bad", originalAmount: -5 });
 		await expect(db.expenses.insertBatch([expense({ localDate: "2026-12-28" }), bad], "b4")).rejects.toThrow();
 		expect(await db.expenses.listOn("2026-12-28")).toEqual([]);
 	});
@@ -79,7 +79,7 @@ describe("NoSpendRepository and ConversationRepository", () => {
 	it("counts a day as logged with an expense or 'Spent nothing'", async () => {
 		expect(await db.noSpend.hasLoggedOn("2026-12-29")).toBe(false);
 		await db.noSpend.mark("2026-12-29", NOW);
-		await db.noSpend.mark("2026-12-29", NOW); // tapping twice is fine
+		await db.noSpend.mark("2026-12-29", NOW);
 		expect(await db.noSpend.hasLoggedOn("2026-12-29")).toBe(true);
 	});
 

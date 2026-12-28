@@ -1,10 +1,8 @@
-// SQL for the `months` table. Every query is limited to this repository's user.
 import type { Month } from "../../models";
 
 const COLUMNS = `period_start AS periodStart, period_end AS periodEnd, budget_cents AS budgetCents,
 	savings_goal_cents AS savingsGoalCents, is_first AS isFirst`;
 
-// SQLite has no boolean type: is_first is stored as 0 or 1.
 type MonthRow = Omit<Month, "isFirst"> & { isFirst: number };
 const toMonth = (row: MonthRow): Month => ({ ...row, isFirst: row.isFirst === 1 });
 
@@ -30,8 +28,6 @@ export class MonthRepository {
 		return results.map(toMonth);
 	}
 
-	// Insert a month, or update its budget and goal if it exists. A statement,
-	// so it can join a transaction.
 	saveStatement(m: Month): D1PreparedStatement {
 		return this.db
 			.prepare(

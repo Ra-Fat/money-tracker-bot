@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { parseAmount, parseLine, parseMessage } from "../../../src/domain/parse";
 
-// Helper: parse and expect success, returning the expense.
 function ok(text: string) {
 	const result = parseLine(text);
 	if (!result.ok) throw new Error(`expected "${text}" to parse, got error: ${result.error}`);
 	return result.expense;
 }
 
-// Helper: parse and expect an error, returning the message.
 function fail(text: string) {
 	const result = parseLine(text);
 	if (result.ok) throw new Error(`expected "${text}" to fail, got ${JSON.stringify(result.expense)}`);
@@ -24,7 +22,7 @@ describe("parseLine: dollars (no currency = USD)", () => {
 		expect(ok("coffee 1.5").amount).toBe(150);
 		expect(ok("coffee 1.05").amount).toBe(105);
 		expect(ok("snack 0.1").amount).toBe(10);
-		expect(ok("gum 0.29").amount).toBe(29); // 0.29 * 100 = 28.999999999999996 in floats!
+		expect(ok("gum 0.29").amount).toBe(29);
 	});
 
 	it("accepts a $ before or after the number", () => {
@@ -50,7 +48,7 @@ describe("parseLine: riel", () => {
 	it("accepts thousands separators", () => {
 		expect(ok("lunch 8,000r").amount).toBe(8000);
 		expect(ok("phone 1,250,000r").amount).toBe(1250000);
-		expect(ok("bag 1,200").amount).toBe(120000); // $1,200 in cents
+		expect(ok("bag 1,200").amount).toBe(120000);
 	});
 
 	it("rejects decimals in riel", () => {

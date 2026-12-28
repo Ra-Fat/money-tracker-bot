@@ -1,6 +1,3 @@
-// /suggest: three quick questions about your regular costs, then a suggested
-// savings goal and daily limit with a "Use these" button.
-
 import type { Bot } from "grammy";
 import { formatStatus, usd } from "../../views/messages";
 import { ask } from "../ask";
@@ -16,10 +13,9 @@ export function registerSuggestController(bot: Bot<BotContext>): void {
 		}, todayOf(ctx));
 	});
 
-	// "Use these" / "No thanks".
 	bot.callbackQuery(/^apply:(?:(\d+):(\d+)|no)$/, async (ctx) => {
 		await ctx.answerCallbackQuery();
-		await ctx.editMessageReplyMarkup(); // remove the buttons
+		await ctx.editMessageReplyMarkup();
 		if (!ctx.match[1]) return ctx.reply("OK, nothing changed.");
 		const goal = Number(ctx.match[1]);
 		const limit = Number(ctx.match[2]);

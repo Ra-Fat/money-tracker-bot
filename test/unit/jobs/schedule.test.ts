@@ -16,7 +16,6 @@ describe("dueJobs", () => {
 	});
 
 	it("keeps the 11:59 PM summary on the day that ended, even after midnight", () => {
-		// 16:59 UTC = 23:59 Phnom Penh on Dec 26; 17:30 UTC is already Dec 27 there.
 		expect(dueJobs(at("2026-12-26T16:59:00Z"))).toEqual([{ job: "nightly", forDate: "2026-12-26" }]);
 		expect(dueJobs(at("2026-12-26T17:30:00Z"))).toEqual([{ job: "nightly", forDate: "2026-12-26" }]);
 	});

@@ -11,11 +11,10 @@ import {
 
 describe("phnomPenhDate (UTC+7)", () => {
 	it("moves to the next day 7 hours before UTC midnight", () => {
-		// 23:30 UTC on Dec 25 = 6:30 AM on Dec 26 in Phnom Penh
 		expect(phnomPenhDate(new Date("2026-12-25T23:30:00Z"))).toBe("2026-12-26");
-		// 16:59 UTC = 23:59 Phnom Penh, still the same day
+
 		expect(phnomPenhDate(new Date("2026-12-26T16:59:00Z"))).toBe("2026-12-26");
-		// 17:00 UTC = midnight Phnom Penh, the next day
+
 		expect(phnomPenhDate(new Date("2026-12-26T17:00:00Z"))).toBe("2026-12-27");
 	});
 

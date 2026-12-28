@@ -7,7 +7,7 @@ describe("RateLimiter", () => {
 		expect([1, 2, 3].map(() => limiter.check(7, 0))).toEqual(["allow", "allow", "allow"]);
 		expect(limiter.check(7, 1000)).toBe("warn");
 		expect(limiter.check(7, 2000)).toBe("block");
-		expect(limiter.check(7, 60_000)).toBe("allow"); // new window
+		expect(limiter.check(7, 60_000)).toBe("allow");
 	});
 
 	it("counts each person separately", () => {

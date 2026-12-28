@@ -1,6 +1,3 @@
-// Remembers which question the bot is waiting for (see bot/conversation.ts
-// for the questions themselves).
-
 import type { Database } from "../db/database";
 import type { Conversation } from "../models";
 

@@ -12,7 +12,6 @@ function e(date: string, description: string, usdCents: number, o: Partial<Expen
 	return { id: ++id, batchId: "b", localDate: date, createdAt: "", description, originalAmount: usdCents, currency: "USD", rielPerDollar: 4000, usdCents, isBig: false, ...o };
 }
 
-// A realistic month: food most days, fuel every 3 days, internet weekly, one big purchase.
 function sampleMonth(): Expense[] {
 	const list: Expense[] = [];
 	for (let i = 0; i < 31; i++) {
@@ -57,13 +56,13 @@ describe("renderBill (PDF)", () => {
 		const offsets = [...text.slice(xrefAt).matchAll(/(\d{10}) 00000 n/g)].map((m) => Number(m[1]));
 		offsets.forEach((off, i) => expect(text.slice(off, off + `${i + 1} 0 obj`.length)).toBe(`${i + 1} 0 obj`));
 		expect(text).toContain("(UNDER TARGET)");
-		expect(text).toContain("/Count 3"); // summary page + 2 pages of expenses
+		expect(text).toContain("/Count 3");
 		if (process.env.SAMPLE_PDF) writeFileSync(process.env.SAMPLE_PDF, bytes);
 	});
 
 	it("encodes text safely for the built-in fonts", () => {
 		expect(toWinAnsi("lunch 8,000៛")).toBe("lunch 8,000 riel");
-		expect(toWinAnsi("បាយ")).toBe("???"); // Khmer can't be shown by Helvetica
+		expect(toWinAnsi("បាយ")).toBe("???");
 		expect(textWidth("ab", 10)).toBeCloseTo(11.12);
 	});
 });

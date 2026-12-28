@@ -1,6 +1,3 @@
-// SQL for the `expenses` table. Every query is limited to this repository's
-// user. Dates are "YYYY-MM-DD" text, which also compares correctly in SQL, so
-// BETWEEN works for date ranges (inclusive).
 import type { Expense, NewExpense, Totals } from "../../models";
 
 const COLUMNS = `id, local_date AS localDate, created_at AS createdAt, description,
@@ -16,8 +13,6 @@ export class ExpenseRepository {
 		private readonly userId: number,
 	) {}
 
-	// Saves every line of one message under one batch id, in one transaction:
-	// all lines are saved, or none.
 	async insertBatch(expenses: NewExpense[], batchId: string): Promise<void> {
 		const insert = this.db.prepare(
 			`INSERT INTO expenses (user_id, local_date, created_at, description, original_amount, currency,
@@ -31,8 +26,6 @@ export class ExpenseRepository {
 		);
 	}
 
-	// Undo: deletes one message's batch. Returns how many rows went (0 = already
-	// undone, or not this user's batch).
 	async deleteBatch(batchId: string): Promise<number> {
 		const result = await this.db.prepare(`DELETE FROM expenses WHERE user_id = ? AND batch_id = ?`).bind(this.userId, batchId).run();
 		return result.meta.changes;
@@ -42,7 +35,6 @@ export class ExpenseRepository {
 		return this.listBetween(date, date);
 	}
 
-	// Oldest first.
 	async listBetween(start: string, end: string): Promise<Expense[]> {
 		const { results } = await this.db
 			.prepare(`SELECT ${COLUMNS} FROM expenses WHERE user_id = ? AND local_date BETWEEN ? AND ? ORDER BY local_date, id`)
@@ -63,7 +55,6 @@ export class ExpenseRepository {
 		return row ?? { dailyCents: 0, bigCents: 0 };
 	}
 
-	// Per-day normal totals, for the streak: date -> cents.
 	async dailyTotalsBetween(start: string, end: string): Promise<Map<string, number>> {
 		const { results } = await this.db
 			.prepare(

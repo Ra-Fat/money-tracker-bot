@@ -1,5 +1,3 @@
-// 11:59 PM: today's summary. On the last day of the money month, also the
-// month's result, the total saved, and the monthly bill as a PDF.
 import { InputFile } from "grammy";
 import { isDayBeforePayday } from "../domain/dates";
 import { formatNightly } from "../views/messages";
@@ -7,8 +5,7 @@ import { DeferToNextRun, type JobContext } from "./job-context";
 
 export async function nightlyJob({ services, api, chatId, settings, today, budget }: JobContext): Promise<void> {
 	const lastDay = isDayBeforePayday(today, settings.payday);
-	// Drawing a PDF costs CPU time; if this run already drew its share, this
-	// person waits for the next minute (before anything is sent to them).
+
 	if (lastDay) {
 		if (budget.billsLeft <= 0) throw new DeferToNextRun();
 		budget.billsLeft--;

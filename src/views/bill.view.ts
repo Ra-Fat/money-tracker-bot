@@ -1,12 +1,8 @@
-// The monthly bill as a PDF: the verdict sentence and the page layout, drawn
-// with the tiny PDF writer in lib/pdf.ts from a Report (domain/report.ts).
-
 import { daysBetween } from "../domain/dates";
 import type { Report } from "../domain/report";
 import { A4, fitText, Pdf, type RGB } from "../lib/pdf";
 import { formatAmount, usd } from "../lib/format-money";
 
-// "Under target" / "over target", with one sentence that explains it.
 export function verdict(r: Report): { title: string; good: boolean; sentence: string } {
 	const { numbers, month } = r;
 	const good = numbers.overByCents === 0;
@@ -46,13 +42,11 @@ export function verdict(r: Report): { title: string; good: boolean; sentence: st
 	};
 }
 
-// "2026-12-25" -> "Dec 25, 2026". Plain string work on purpose: Intl's
-// toLocaleDateString is slow, and this runs for every row of the bill.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function longDate(date: string): string {
 	return `${shortDate(date)}, ${date.slice(0, 4)}`;
 }
-// "2026-12-25" -> "Dec 25"
+
 function shortDate(date: string): string {
 	return `${MONTHS[Number(date.slice(5, 7)) - 1]} ${Number(date.slice(8, 10))}`;
 }
@@ -74,27 +68,23 @@ function footer(pdf: Pdf, page: number, total: number, r: Report): void {
 	pdf.text(RIGHT, 822, `Page ${page} of ${total}`, { size: 8, color: SOFT, align: "right" });
 }
 
-// Draws the bill: page 1 summary + chart + top spending, then all expenses.
 export function renderBill(r: Report): Uint8Array {
 	const pdf = new Pdf();
 	pdf.addPage();
 	const v = verdict(r);
 	const accent = v.good ? GREEN : RED;
 
-	// Header band
 	pdf.rect(0, 0, A4.width, 96, { fill: BLUE });
 	pdf.text(LEFT, 48, "Money report", { size: 26, bold: true, color: WHITE });
 	const status = r.isComplete ? "complete month" : `so far, until ${longDate(r.generatedOn)}`;
 	pdf.text(LEFT, 74, `${longDate(r.month.periodStart)} – ${longDate(r.month.periodEnd)}  ·  ${status}`, { size: 11, color: WHITE });
 	pdf.text(RIGHT, 48, `Generated ${longDate(r.generatedOn)}`, { size: 9, color: WHITE, align: "right" });
 
-	// Verdict banner
 	pdf.rect(LEFT, 116, RIGHT - LEFT, 62, { fill: v.good ? [0.91, 0.96, 0.92] : [0.99, 0.91, 0.91] });
 	pdf.rect(LEFT, 116, 6, 62, { fill: accent });
 	pdf.text(LEFT + 20, 141, v.title, { size: 17, bold: true, color: accent });
 	pdf.text(LEFT + 20, 162, fitText(v.sentence, RIGHT - LEFT - 34, 10.5), { size: 10.5, color: INK });
 
-	// Three key figures
 	const figures: [string, string, RGB][] = [
 		["Spent", usd(r.spentCents), INK],
 		["Saved", usd(r.numbers.savedCents), r.numbers.goalMet ? GREEN : RED],
@@ -106,7 +96,6 @@ export function renderBill(r: Report): Uint8Array {
 		pdf.text(LEFT + i * colW, 232, value, { size: 22, bold: true, color: c });
 	});
 
-	// Details in two columns
 	const left: [string, string][] = [
 		[r.month.isFirst ? "Budget (money you had left)" : "Budget (salary)", usd(r.month.budgetCents)],
 		["Savings goal", usd(r.month.savingsGoalCents)],
@@ -134,7 +123,6 @@ export function renderBill(r: Report): Uint8Array {
 		});
 	}
 
-	// Chart: daily spending per day, with the daily limit as a dashed line
 	const chartTop = 420;
 	const chartH = 140;
 	const chartBottom = chartTop + chartH;
@@ -154,7 +142,6 @@ export function renderBill(r: Report): Uint8Array {
 	pdf.line(LEFT, limitY, RIGHT, limitY, { color: RED, width: 1, dash: [4, 3] });
 	pdf.text(RIGHT, limitY - 4, `limit ${usd(r.dailyLimitCents)}`, { size: 8, color: RED, align: "right" });
 
-	// Top spending
 	let y = 614;
 	pdf.text(LEFT, y, "Where the money went", { size: 11, bold: true });
 	y += 18;
@@ -169,7 +156,6 @@ export function renderBill(r: Report): Uint8Array {
 		y += 18;
 	}
 
-	// All expenses, as many pages as needed
 	const rowsPerPage = 46;
 	const pagesNeeded = Math.max(1, Math.ceil(r.expenses.length / rowsPerPage));
 	const totalPages = 1 + (r.expenses.length > 0 ? pagesNeeded : 0);

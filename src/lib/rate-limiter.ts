@@ -1,9 +1,4 @@
-// A small "fixed window" rate limiter: at most `limit` actions per key in each
-// window. It lives in the Worker's memory, so it protects one server instance
-// (Cloudflare runs many); that is enough to stop one person flooding the bot
-// and using up the free plan, at zero cost (no database write per message).
-
-export type RateDecision = "allow" | "warn" | "block"; // warn = first refusal in this window
+export type RateDecision = "allow" | "warn" | "block";
 
 export class RateLimiter {
 	private readonly windows = new Map<number, { start: number; count: number }>();
@@ -11,7 +6,7 @@ export class RateLimiter {
 	constructor(
 		private readonly limit: number,
 		private readonly windowMs: number,
-		private readonly maxKeys = 10_000, // memory cap
+		private readonly maxKeys = 10_000,
 	) {}
 
 	reset(): void {

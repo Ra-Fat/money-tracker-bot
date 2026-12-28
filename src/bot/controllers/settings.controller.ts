@@ -1,6 +1,3 @@
-// /salary, /save, /limit and /rate: with no amount they show the current
-// value; with an amount they change it (the rules are in SettingsService).
-
 import type { Bot } from "grammy";
 import { toUsdCents } from "../../domain/money";
 import { parseAmount, type ParseAmountResult } from "../../domain/parse";
@@ -8,7 +5,6 @@ import type { Settings } from "../../models";
 import { formatStatus, usd } from "../../views/messages";
 import { type BotContext, requireSettings, todayOf } from "../context";
 
-// An amount you typed (dollars or riel) in US cents, at your current rate.
 function toCents(parsed: Extract<ParseAmountResult, { ok: true }>, settings: Settings): number {
 	return toUsdCents(parsed.amount, parsed.currency, settings.rielPerDollar);
 }

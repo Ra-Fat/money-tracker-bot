@@ -1,5 +1,3 @@
-// /today, /month, /bill and /export: read-only views of your spending.
-
 import { InputFile, type Bot } from "grammy";
 import { verdict } from "../../views/bill.view";
 import { expensesToCsv } from "../../views/csv";
@@ -20,7 +18,6 @@ export function registerReportController(bot: Bot<BotContext>): void {
 		return ctx.reply(formatMonth(await ctx.services.ledger.snapshot(settings, todayOf(ctx))));
 	});
 
-	// /bill: this month so far as a PDF. "/bill last": last month's.
 	bot.command("bill", async (ctx) => {
 		const settings = await requireSettings(ctx);
 		if (!settings) return;
@@ -33,7 +30,6 @@ export function registerReportController(bot: Bot<BotContext>): void {
 		return ctx.replyWithDocument(new InputFile(bytes, fileName), { caption: `📄 ${v.title}: ${v.sentence}` });
 	});
 
-	// /export: every expense as a CSV file.
 	bot.command("export", async (ctx) => {
 		const expenses = await ctx.services.expenses.all();
 		if (expenses.length === 0) return ctx.reply("You have no expenses saved yet.");

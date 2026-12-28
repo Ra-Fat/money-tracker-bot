@@ -1,15 +1,8 @@
-// The only repository that looks ACROSS users: the scheduled jobs use it to
-// find who still needs a message and to remember who got one (job_runs).
-// It returns user ids only; each person's data is then read through their own
-// Database session.
-
 export type JobRunStatus = "done" | "blocked" | "failed";
 
 export class UserDirectoryRepository {
 	constructor(private readonly db: D1Database) {}
 
-	// Up to `limit` people who finished setup, haven't blocked the bot, and
-	// don't have this job for this date yet.
 	async dueUserIds(job: string, forDate: string, limit: number): Promise<number[]> {
 		const { results } = await this.db
 			.prepare(

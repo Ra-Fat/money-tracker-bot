@@ -1,6 +1,3 @@
-// End-to-end: real bot rules + real local D1, with Telegram faked.
-// Every call grammY makes to api.telegram.org is caught by a fake `fetch`,
-// recorded in `sent`, and answered with a fake "ok". Nothing leaves the test.
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBot } from "../../src/bot/create-bot";
@@ -8,7 +5,7 @@ import { resetRateLimits } from "../../src/bot/middleware/rate-limit.middleware"
 import { Database } from "../../src/db/database";
 import { runScheduled } from "../../src/jobs/scheduler";
 
-const OWNER = 1; // the main test user
+const OWNER = 1;
 const db = new Database(env.DB, OWNER);
 
 interface Call { method: string; body: Record<string, any> }
@@ -20,7 +17,7 @@ beforeEach(() => {
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const url = String(input instanceof Request ? input.url : input);
 		const method = url.split("/").pop() ?? "";
-		// JSON for normal calls; file uploads (sendDocument) are multipart, not JSON.
+
 		let body: Record<string, any> = {};
 		try {
 			body = init?.body ? JSON.parse(String(init.body)) : {};
@@ -40,7 +37,7 @@ afterEach(() => {
 });
 
 let updateId = 0;
-// 2026-12-26 12:00 Phnom Penh = 05:00 UTC
+
 const DEC_26_NOON = Date.UTC(2026, 11, 26, 5, 0, 0) / 1000;
 
 function bot() {
@@ -80,7 +77,7 @@ describe("setup, expenses and Undo", () => {
 	it("asks the 4 questions and saves settings + the first month (limit × days left)", async () => {
 		await setUp();
 		expect(lastText()).toContain("✅ All set!");
-		expect(lastText()).toContain("$300.00 to spend ($10.00 × 30 days)"); // Dec 26 to Jan 24
+		expect(lastText()).toContain("$300.00 to spend ($10.00 × 30 days)");
 		expect(await db.settings.get()).toMatchObject({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
 		expect(await db.months.get("2026-12-25")).toMatchObject({ budgetCents: 30000, savingsGoalCents: 0, isFirst: true });
 		expect(await db.conversation.get()).toBeNull();
@@ -119,7 +116,7 @@ describe("setup, expenses and Undo", () => {
 
 	it("an expense at 6:30 AM Phnom Penh counts for that day, not the UTC day", async () => {
 		await setUp();
-		await send("breakfast 2", OWNER, Date.UTC(2026, 11, 26, 23, 30) / 1000); // Dec 27, 6:30 AM PP
+		await send("breakfast 2", OWNER, Date.UTC(2026, 11, 26, 23, 30) / 1000);
 		expect((await db.expenses.listOn("2026-12-27")).length).toBe(1);
 	});
 });
@@ -140,11 +137,10 @@ describe("savings suggestion", () => {
 	});
 
 	it("/suggest then 'Use these' updates the goal and limit; costs aren't saved as expenses", async () => {
-		// Button taps use the real clock, so pretend "now" is Jan 25, 2027 (payday).
 		vi.useFakeTimers({ toFake: ["Date"] });
 		vi.setSystemTime(new Date("2027-01-25T02:00:00Z"));
 		await setUp();
-		await runScheduled(Date.parse("2027-01-25T01:00:00Z"), env); // a normal (not first) month
+		await runScheduled(Date.parse("2027-01-25T01:00:00Z"), env);
 		await send("/cancel", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("/suggest", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await send("4", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
@@ -177,7 +173,7 @@ describe("/clear", () => {
 		vi.setSystemTime(new Date("2026-12-26T05:00:00Z"));
 		await setUp();
 		await send("lunch 2\ncoffee 1");
-		await send("dinner 5", OWNER, Date.UTC(2026, 11, 25, 5) / 1000); // yesterday, same month
+		await send("dinner 5", OWNER, Date.UTC(2026, 11, 25, 5) / 1000);
 		await send("/clear");
 		await tap("clear:today");
 		const confirm = sent.at(-1)!;
@@ -187,7 +183,7 @@ describe("/clear", () => {
 		await tap(yes);
 		expect(lastText()).toContain("🗑 Deleted 2 expenses.");
 		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
-		expect((await db.expenses.listOn("2026-12-25")).length).toBe(1); // yesterday kept
+		expect((await db.expenses.listOn("2026-12-25")).length).toBe(1);
 	});
 
 	it("Cancel deletes nothing; 'Everything' resets setup", async () => {
@@ -217,7 +213,7 @@ describe("monthly bill (PDF)", () => {
 		await runScheduled(Date.parse("2027-01-24T16:59:00Z"), env);
 		expect(sent.slice(-2).map((c) => c.method)).toEqual(["sendMessage", "sendDocument"]);
 		sent = [];
-		await runScheduled(Date.parse("2027-01-10T16:59:00Z"), env); // a normal night
+		await runScheduled(Date.parse("2027-01-10T16:59:00Z"), env);
 		expect(sent.map((c) => c.method)).toEqual(["sendMessage"]);
 	});
 });
@@ -236,7 +232,7 @@ describe("commands", () => {
 		await send("noodles 4100r");
 		const rows = await db.expenses.listOn("2026-12-26");
 		expect(rows.at(-1)).toMatchObject({ rielPerDollar: 4100, usdCents: 100 });
-		expect(rows[0]).toMatchObject({ rielPerDollar: 4000 }); // history unchanged
+		expect(rows[0]).toMatchObject({ rielPerDollar: 4000 });
 	});
 });
 
@@ -253,17 +249,17 @@ describe("scheduled messages", () => {
 
 		sent = [];
 		await runScheduled(at("2026-12-26T14:00:00Z"), env);
-		expect(sent).toEqual([]); // already logged: no reminder
+		expect(sent).toEqual([]);
 	});
 
 	it("11:59 PM: day summary; month result on the day before payday", async () => {
 		await setUp();
-		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000); // Jan 24
+		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000);
 		await runScheduled(at("2027-01-24T16:59:00Z"), env);
-		const text = lastText(); // the summary (the PDF is sent right after it)
+		const text = lastText();
 		expect(text).toContain("🌙 Day summary, Sun, Jan 24");
 		expect(text).toContain("📊 Month result");
-		expect(text).toContain("🏦 Total saved since you started: $296.00"); // 300 − 4
+		expect(text).toContain("🏦 Total saved since you started: $296.00");
 	});
 
 	it("8 AM on payday: new month from last month's values, then the questions", async () => {
@@ -272,7 +268,6 @@ describe("scheduled messages", () => {
 		expect(await db.months.get("2027-01-25")).toMatchObject({ budgetCents: 50000, savingsGoalCents: 10000, isFirst: false });
 		expect(sent.at(-1)!.body.text).toContain("💰 Payday!");
 
-		// Answer: new salary 600, then "Same" goal via the button.
 		await send("600", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await tap("conv:same");
 		expect(lastText()).toContain("salary $600.00, saving $100.00 → $500.00 to spend");
@@ -280,10 +275,10 @@ describe("scheduled messages", () => {
 	});
 
 	it("stays quiet on other days and before setup", async () => {
-		await runScheduled(at("2026-12-26T16:59:00Z"), env); // no settings
+		await runScheduled(at("2026-12-26T16:59:00Z"), env);
 		await setUp();
 		sent = [];
-		await runScheduled(at("2027-01-10T01:00:00Z"), env); // not payday
+		await runScheduled(at("2027-01-10T01:00:00Z"), env);
 		expect(sent).toEqual([]);
 	});
 });
@@ -294,8 +289,8 @@ describe("many users", () => {
 
 	it("gives each person their own setup, expenses, totals and Undo", async () => {
 		await setUp(OWNER);
-		await send("lunch 8000r", OWNER); // $2.00
-		await setUp(DARA); // Dara sets up too, with her own answers
+		await send("lunch 8000r", OWNER);
+		await setUp(DARA);
 		await send("coffee 1.5", DARA);
 
 		expect((await db.expenses.listOn("2026-12-26")).map((e) => e.description)).toEqual(["lunch"]);
@@ -305,7 +300,6 @@ describe("many users", () => {
 		expect(lastText()).toContain("coffee");
 		expect(lastText()).not.toContain("lunch");
 
-		// Dara can't undo the owner's batch, even with the exact button data.
 		const ownerBatch = (await db.expenses.listOn("2026-12-26"))[0]!.batchId;
 		await tap(`undo:${ownerBatch}`, DARA);
 		expect((await db.expenses.listOn("2026-12-26")).length).toBe(1);
@@ -339,7 +333,6 @@ describe("scheduled messages in batches", () => {
 	const at = (iso: string) => Date.parse(iso);
 
 	async function setUpMany(count: number) {
-		// Insert settings directly: 25 full setups through the bot would be slow.
 		for (let id = 100; id < 100 + count; id++) {
 			await new Database(env.DB, id).settings
 				.saveStatement({ salaryCents: 50000, payday: 25, savingsGoalCents: 0, dailyLimitCents: 1000, rielPerDollar: 4000 }, "2026-12-01T00:00:00Z")
@@ -356,7 +349,7 @@ describe("scheduled messages in batches", () => {
 		expect(reminders()).toBe(25);
 		await runScheduled(at("2026-12-26T14:02:00Z"), env);
 		expect(reminders()).toBe(25);
-		await runScheduled(at("2026-12-26T15:00:00Z"), env); // window over
+		await runScheduled(at("2026-12-26T15:00:00Z"), env);
 		expect(reminders()).toBe(25);
 	});
 
@@ -374,26 +367,26 @@ describe("scheduled messages in batches", () => {
 				headers: { "content-type": "application/json" },
 			}),
 		);
-		await runScheduled(at("2026-12-26T14:00:00Z"), env); // user 100 -> 403, user 101 -> ok
+		await runScheduled(at("2026-12-26T14:00:00Z"), env);
 		const blocked = await env.DB.prepare("SELECT user_id FROM settings WHERE blocked_at IS NOT NULL").all<{ user_id: number }>();
 		expect(blocked.results.map((r) => r.user_id)).toEqual([100]);
 
 		sent = [];
-		await runScheduled(at("2026-12-27T14:00:00Z"), env); // next day: only 101
+		await runScheduled(at("2026-12-27T14:00:00Z"), env);
 		expect(sent.map((c) => Number(c.body.chat_id))).toEqual([101]);
 
-		await send("hi again", 100); // writing to the bot unblocks them
+		await send("hi again", 100);
 		const still = await env.DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE blocked_at IS NOT NULL").first<{ n: number }>();
 		expect(still?.n).toBe(0);
 	});
 
 	it("draws at most 2 PDF bills per run; the rest wait for the next minute", async () => {
 		await setUpMany(3);
-		await runScheduled(at("2027-01-24T16:59:00Z"), env); // the night before payday (25th)
+		await runScheduled(at("2027-01-24T16:59:00Z"), env);
 		expect(sent.filter((c) => c.method === "sendDocument").length).toBe(2);
 		await runScheduled(at("2027-01-24T17:00:00Z"), env);
 		expect(sent.filter((c) => c.method === "sendDocument").length).toBe(3);
-		expect(sent.filter((c) => c.method === "sendMessage").length).toBe(3); // one summary each
+		expect(sent.filter((c) => c.method === "sendMessage").length).toBe(3);
 	});
 });
 
@@ -416,7 +409,7 @@ describe("public-ready", () => {
 	});
 
 	it("answers 'slow down' once when someone floods the bot, then ignores them", async () => {
-		await setUp(); // 5 messages
+		await setUp();
 		for (let i = 0; i < 30; i++) await send("/today");
 		const slowDowns = sent.filter((c) => String(c.body.text ?? "").includes("lot of messages")).length;
 		expect(slowDowns).toBe(1);
