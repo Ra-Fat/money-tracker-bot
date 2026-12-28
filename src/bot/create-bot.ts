@@ -1,5 +1,5 @@
-// Builds the bot: two middleware steps first (private chats only, then the
-// sender's own services), then each controller's rules.
+// Builds the bot: three middleware steps first (private chats only, a rate
+// limit, then the sender's own services), then each controller's rules.
 //
 // ORDER MATTERS. grammY tries rules top to bottom and stops at the first match,
 // so every /command must be registered before the expense controller's
@@ -14,12 +14,14 @@ import { registerReportController } from "./controllers/report.controller";
 import { registerSettingsController } from "./controllers/settings.controller";
 import { registerSuggestController } from "./controllers/suggest.controller";
 import { privateChatOnly } from "./middleware/private-chat.middleware";
+import { rateLimit } from "./middleware/rate-limit.middleware";
 import { attachServices } from "./middleware/services.middleware";
 
 export function createBot(env: Env): Bot<BotContext> {
 	const bot = new Bot<BotContext>(env.BOT_TOKEN);
 
 	bot.use(privateChatOnly);
+	bot.use(rateLimit);
 	bot.use(attachServices(env.DB));
 
 	registerConversationController(bot); // /start /setup /cancel + question buttons

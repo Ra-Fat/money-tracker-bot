@@ -38,3 +38,6 @@ export const JOB_HISTORY_DAYS = 7;
 // The /rate command accepts this range of riel per $1.
 export const RATE_MIN = 1000;
 export const RATE_MAX = 20000;
+
+// Per person: at most this many messages/button taps per minute.
+export const RATE_LIMIT_PER_MINUTE = 30;

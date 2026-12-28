@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createBot } from "../../src/bot/create-bot";
+import { resetRateLimits } from "../../src/bot/middleware/rate-limit.middleware";
 import { Database } from "../../src/db/database";
 import { runScheduled } from "../../src/jobs/scheduler";
 
@@ -15,6 +16,7 @@ let sent: Call[] = [];
 
 beforeEach(() => {
 	sent = [];
+	resetRateLimits();
 	vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
 		const url = String(input instanceof Request ? input.url : input);
 		const method = url.split("/").pop() ?? "";
@@ -392,5 +394,32 @@ describe("scheduled messages in batches", () => {
 		await runScheduled(at("2027-01-24T17:00:00Z"), env);
 		expect(sent.filter((c) => c.method === "sendDocument").length).toBe(3);
 		expect(sent.filter((c) => c.method === "sendMessage").length).toBe(3); // one summary each
+	});
+});
+
+describe("public-ready", () => {
+	it("shows the privacy note before the first setup question, and on /privacy", async () => {
+		await send("/start");
+		const texts = sent.filter((c) => c.method === "sendMessage").map((c) => String(c.body.text));
+		expect(texts[0]).toContain("🔒 Privacy");
+		expect(texts[1]).toContain("1/4");
+		await send("/privacy");
+		expect(lastText()).toContain("/clear → Everything deletes all of it");
+	});
+
+	it("/export sends every expense as a CSV file", async () => {
+		await setUp();
+		await send("lunch 8000r\ncoffee 1.5");
+		sent = [];
+		await send("/export");
+		expect(sent.map((c) => c.method)).toEqual(["sendDocument"]);
+	});
+
+	it("answers 'slow down' once when someone floods the bot, then ignores them", async () => {
+		await setUp(); // 5 messages
+		for (let i = 0; i < 30; i++) await send("/today");
+		const slowDowns = sent.filter((c) => String(c.body.text ?? "").includes("lot of messages")).length;
+		expect(slowDowns).toBe(1);
+		expect(lastText()).toContain("lot of messages");
 	});
 });

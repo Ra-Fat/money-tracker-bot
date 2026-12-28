@@ -79,8 +79,21 @@ export const HELP_TEXT = [
 	"/suggest — suggest a savings goal and daily limit from your costs",
 	"/cancel — stop answering a question",
 	"/clear — delete today's, this month's or all expenses",
+	"/export — download all your expenses as a spreadsheet (CSV)",
 	"/setup — answer the setup questions again",
+	"/privacy — what is stored and how to delete it",
 ].join("\n");
+
+// Shown before the first setup and by /privacy.
+export const PRIVACY_TEXT = [
+	"🔒 Privacy",
+	"I store only what you send me: your setup answers and your expenses, linked to your Telegram account number. Other users can never see them.",
+	"The person who runs this bot can technically see the database, so don't send anything you wouldn't want them to read.",
+	"/export downloads everything I have about you. /clear → Everything deletes all of it, right away.",
+].join("\n\n");
+
+// Sent once when someone sends messages too fast.
+export const SLOW_DOWN_TEXT = "⏳ That's a lot of messages at once. Please wait a minute and try again.";
 
 // "2026-12-26" -> "Sat, Dec 26". The date is read as UTC so it never shifts.
 export function prettyDate(date: string): string {

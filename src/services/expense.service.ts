@@ -60,6 +60,11 @@ export class ExpenseService {
 		return { expenses, snapshot };
 	}
 
+	// Every expense ever saved, oldest first (for /export).
+	all(): Promise<Expense[]> {
+		return this.db.expenses.listBetween("0000-01-01", "9999-12-31");
+	}
+
 	hasLoggedOn(date: string): Promise<boolean> {
 		return this.db.noSpend.hasLoggedOn(date);
 	}

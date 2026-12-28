@@ -2,18 +2,22 @@
 // questions, and /suggest. Also /cancel and the question buttons.
 
 import type { Bot } from "grammy";
-import { HELP_TEXT, usd } from "../../views/messages";
+import { HELP_TEXT, PRIVACY_TEXT, usd } from "../../views/messages";
 import { ask } from "../ask";
 import { type BotContext, plural, todayOf } from "../context";
 import { answer, isSetupStep, isStep, ordinal, type Data, type Step } from "../conversation";
 import { applySuggestionKeyboard } from "../keyboards";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
-	// /start: setup the first time, help afterwards.
+	// /start: the privacy note and setup the first time, help afterwards.
 	bot.command("start", async (ctx) => {
 		if (await ctx.services.settings.get()) return ctx.reply(HELP_TEXT);
+		await ctx.reply(`👋 Welcome! I help you track what you spend, in dollars and riel.\n\n${PRIVACY_TEXT}`);
 		return startSetup(ctx);
 	});
+
+	// /privacy: what is stored and how to delete it. Works before setup too.
+	bot.command("privacy", (ctx) => ctx.reply(PRIVACY_TEXT));
 
 	// /setup: answer the setup questions again (expenses are kept).
 	bot.command("setup", (ctx) => startSetup(ctx));
