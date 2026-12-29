@@ -29,6 +29,13 @@ describe("Khmer translations", () => {
 		expect(texts.filter((t) => !(t in KM))).toEqual([]);
 	});
 
+	it("only buttons have icons, message text has none", () => {
+		const buttons = ["➕ Add a regular cost", "↩️ Never mind", "💡 Help me decide", "↩️ Undo", "🙌 Spent nothing today"];
+		const icon = /\p{Extended_Pictographic}/u;
+		const withIcon = Object.entries(KM).filter(([en, km]) => icon.test(en) || icon.test(km));
+		expect(withIcon.map(([en]) => en).sort()).toEqual([...buttons].sort());
+	});
+
 	it("keeps every {n} placeholder", () => {
 		const broken = Object.entries(KM).filter(([en, km]) => {
 			const need = en.match(/\{\d\}/g) ?? [];

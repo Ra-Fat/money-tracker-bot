@@ -57,6 +57,6 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 	bot.callbackQuery(/^nospend:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
 		await ctx.services.expenses.markNoSpend(ctx.match[1] ?? "");
 		await ctx.answerCallbackQuery({ text: tr(ctx.lang, "Nice!") });
-		return ctx.editMessageText(tr(ctx.lang, "🙌 Marked as a no-spend day. Your streak continues!"));
+		return ctx.editMessageText(tr(ctx.lang, "Marked as a no-spend day. Your streak continues!"));
 	});
 }

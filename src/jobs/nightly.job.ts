@@ -19,6 +19,6 @@ export async function nightlyJob({ services, api, chatId, settings, today, budge
 	await api.sendMessage(chatId, formatNightly({ snapshot, streak, totalSavedCents }, lang));
 	if (lastDay) {
 		const { bytes, fileName } = await services.bill.build(settings, snapshot.month, today);
-		await api.sendDocument(chatId, new InputFile(bytes, fileName), { caption: tr(lang, "📄 Your monthly bill") });
+		await api.sendDocument(chatId, new InputFile(bytes, fileName), { caption: tr(lang, "Your monthly bill") });
 	}
 }

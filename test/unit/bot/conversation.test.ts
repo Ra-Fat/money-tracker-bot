@@ -99,7 +99,7 @@ describe("Help me decide: 3 quick questions", () => {
 		expect(r.next).toBe("setup:goal");
 		expect(r.data).toMatchObject({ suggestedGoalCents: 23000, suggestedLimitCents: 600, payday: 25 });
 		const q = question("setup:goal", r.data, "2026-12-26");
-		expect(q.text).toContain("✅ Suggested savings goal: $230.00");
+		expect(q.text).toContain("Suggested savings goal: $230.00");
 		expect(q.buttons).toEqual([
 			["Save $230.00 (suggested)", "230"],
 			["Save $100.00 (20% rule)", "100"],

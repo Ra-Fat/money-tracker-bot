@@ -9,7 +9,7 @@ import { actionTime, type BotContext, requireSettings, todayOf } from "../contex
 import { answer, isRecurringStep, isSetupStep, isStep, type Data, type Step } from "../conversation";
 import { applySuggestionKeyboard, categoryKeyboard, languageKeyboard, undoKeyboard } from "../keyboards";
 
-const CHOOSE_LANGUAGE = "🌐 សូមជ្រើសរើសភាសា / Choose your language";
+const CHOOSE_LANGUAGE = "សូមជ្រើសរើសភាសា / Choose your language";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
 	bot.command("start", async (ctx) => {
@@ -26,7 +26,7 @@ export function registerConversationController(bot: Bot<BotContext>): void {
 		await ctx.services.preferences.setLanguage(lang);
 		ctx.lang = lang;
 		await ctx.answerCallbackQuery();
-		await ctx.editMessageText(tr(lang, "✅ Language: English"));
+		await ctx.editMessageText(tr(lang, "Language: English"));
 		if (await ctx.services.settings.get()) return ctx.reply(startText(lang), { reply_markup: categoryKeyboard(lang) });
 		if (await ctx.services.conversation.current()) return;
 		return welcome(ctx);
@@ -60,7 +60,7 @@ export function registerConversationController(bot: Bot<BotContext>): void {
 }
 
 async function welcome(ctx: BotContext): Promise<void> {
-	await ctx.reply(`${tr(ctx.lang, "👋 Welcome! I help you track what you spend, in dollars and riel.")}\n\n${privacyText(ctx.lang)}`);
+	await ctx.reply(`${tr(ctx.lang, "Welcome! I help you track what you spend, in dollars and riel.")}\n\n${privacyText(ctx.lang)}`);
 	await startSetup(ctx);
 }
 
@@ -77,7 +77,7 @@ export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text
 	}
 	const result = answer(step, data, text, ctx.lang);
 	if (!result.ok) {
-		await ctx.reply(`❌ ${result.error}`);
+		await ctx.reply(result.error);
 		return;
 	}
 	if (result.next) {
@@ -110,7 +110,7 @@ async function finishSetup(ctx: BotContext, data: Data, today: string): Promise<
 	const until = tr(L, "Until {0}: {1} to spend", firstMonth.periodEnd, usd(firstMonth.budgetCents));
 	await ctx.reply(
 		[
-			tr(L, "✅ All set!"),
+			tr(L, "All set!"),
 			tr(L, "Salary: {0} · payday: the {1}", usd(settings.salaryCents), ordinal(settings.payday, L)),
 			settings.savingsGoalCents > 0
 				? tr(L, "Savings goal: {0} a month (from your next payday)", usd(settings.savingsGoalCents))
@@ -178,6 +178,6 @@ async function finishPayday(ctx: BotContext, data: Data, today: string): Promise
 	const saved = await ctx.services.settings.applyPaydayAnswers(salaryCents, savingsGoalCents, String(data.periodStart), today);
 	if (!saved) return;
 	await ctx.reply(
-		tr(ctx.lang, "✅ This month: salary {0}, saving {1} → {2} to spend.", usd(salaryCents), usd(savingsGoalCents), usd(salaryCents - savingsGoalCents)),
+		tr(ctx.lang, "This month: salary {0}, saving {1} → {2} to spend.", usd(salaryCents), usd(savingsGoalCents), usd(salaryCents - savingsGoalCents)),
 	);
 }

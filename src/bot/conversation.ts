@@ -18,7 +18,7 @@ function costsQuestion(step: Step, data: Data, L: Lang): Question {
 	const buttons: [string, string][] = [];
 	let text: string;
 	if (part === "daily") {
-		text = tr(L, "💡 3 quick questions.\n\n1/3 How much do you spend in a normal day on food, drinks and small things? For example: 4");
+		text = tr(L, "3 quick questions.\n\n1/3 How much do you spend in a normal day on food, drinks and small things? For example: 4");
 		if (step === "setup:costs") buttons.push([tr(L, "↩️ Never mind"), "back"]);
 	} else if (part === "fuel") {
 		text = tr(L, "2/3 How much do you spend on fuel in a week? For example: 6");
@@ -174,12 +174,11 @@ export function question(step: Step, data: Data, today: string, L: Lang = "en"):
 				});
 			buttons.push([tr(L, "Cancel"), "cancel"]);
 			const hint = buttons.length > 1 ? tr(L, "Tap an amount, or type a new one.") : tr(L, "Type the amount.");
-			const emoji = CATEGORY_EMOJI[data.category as Category];
-			return { text: `${emoji} ${tr(L, "{0}: how much?", String(data.label))}\n${hint}\n\n${currencyRule(L)}`, buttons };
+			return { text: `${tr(L, "{0}: how much?", String(data.label))}\n${hint}\n\n${currencyRule(L)}`, buttons };
 		}
 		case "recurring:what":
 			return {
-				text: tr(L, "🔁 What do you pay regularly? Tap a category, or type a name (for example: internet, or internet 5)."),
+				text: tr(L, "What do you pay regularly? Tap a category, or type a name (for example: internet, or internet 5)."),
 				buttons: [...CATEGORIES.map((c): [string, string] => [`${CATEGORY_EMOJI[c]} ${categoryLabel(c, L)}`, `cat:${c}`]), [tr(L, "Cancel"), "cancel"]],
 			};
 		case "recurring:amount":
@@ -206,11 +205,11 @@ export function question(step: Step, data: Data, today: string, L: Lang = "en"):
 				buttons.push([tr(L, "All riel (add r)"), "riel"], [tr(L, "All dollars"), "usd"]);
 			}
 			buttons.push([tr(L, "Cancel"), "cancel"]);
-			return { text: `${tr(L, "🤔 Riel or dollars? You didn't add r or $:")}\n\n${lines.join("\n")}\n\n${tr(L, "Next time: add r for riel, like 8000r.")}`, buttons };
+			return { text: `${tr(L, "Riel or dollars? You didn't add r or $:")}\n\n${lines.join("\n")}\n\n${tr(L, "Next time: add r for riel, like 8000r.")}`, buttons };
 		}
 		case "payday:salary":
 			return {
-				text: tr(L, "💰 Payday! A new month starts today.\n\nWhat is your salary this month? Send an amount, or tap Same."),
+				text: tr(L, "Payday! A new month starts today.\n\nWhat is your salary this month? Send an amount, or tap Same."),
 				buttons: [[tr(L, "Same ({0})", usd(num(data, "currentSalaryCents"))), "same"]],
 			};
 		case "payday:goal":

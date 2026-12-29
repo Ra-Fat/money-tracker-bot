@@ -31,7 +31,7 @@ export function registerReportController(bot: Bot<BotContext>): void {
 		const { bytes, fileName, report } = await ctx.services.bill.build(settings, month, today);
 		const v = verdict(report);
 		const note = ctx.lang === "km" ? `\n${tr(ctx.lang, "(The PDF is in English.)")}` : "";
-		return ctx.replyWithDocument(new InputFile(bytes, fileName), { caption: `📄 ${v.title}: ${v.sentence}${note}` });
+		return ctx.replyWithDocument(new InputFile(bytes, fileName), { caption: `${v.title}: ${v.sentence}${note}` });
 	});
 
 	bot.command("export", async (ctx) => {
@@ -39,7 +39,7 @@ export function registerReportController(bot: Bot<BotContext>): void {
 		if (expenses.length === 0) return ctx.reply(tr(ctx.lang, "You have no expenses saved yet."));
 		const csv = new TextEncoder().encode(`\uFEFF${expensesToCsv(expenses)}`);
 		return ctx.replyWithDocument(new InputFile(csv, `expenses-${todayOf(ctx)}.csv`), {
-			caption: tr(ctx.lang, "📊 {0}. Opens in Excel or Google Sheets.", plural(expenses.length, "expense", ctx.lang)),
+			caption: tr(ctx.lang, "{0}. Opens in Excel or Google Sheets.", plural(expenses.length, "expense", ctx.lang)),
 		});
 	});
 }

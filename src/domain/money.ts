@@ -11,8 +11,6 @@ export function toUsdCents(amount: number, currency: Currency, rielPerDollar: nu
 
 export type DailyLevel = "green" | "yellow" | "red";
 
-export const LEVEL_EMOJI: Record<DailyLevel, string> = { green: "🟢", yellow: "🟡", red: "🔴" };
-
 export function dailyLevel(spentCents: number, limitCents: number): DailyLevel {
 	if (spentCents * 100 < limitCents * 75) return "green";
 	if (spentCents <= limitCents) return "yellow";

@@ -81,7 +81,7 @@ describe("setup, expenses and Undo", () => {
 
 	it("asks the 4 questions and saves settings + the first month (limit × days left)", async () => {
 		await setUp();
-		expect(lastText()).toContain("✅ All set!");
+		expect(lastText()).toContain("All set!");
 		expect(lastText()).toContain("$300.00 to spend ($10.00 × 30 days)");
 		expect(await db.settings.get()).toMatchObject({ salaryCents: 50000, payday: 25, savingsGoalCents: 10000, dailyLimitCents: 1000 });
 		expect(await db.months.get("2026-12-25")).toMatchObject({ budgetCents: 30000, savingsGoalCents: 0, isFirst: true });
@@ -100,22 +100,22 @@ describe("setup, expenses and Undo", () => {
 		await setUp();
 		await send("lunch 8000r\ncoffee 1.5\nbig shoes 25");
 		const reply = sent.at(-1)!;
-		expect(reply.body.text).toContain("✅ Saved");
-		expect(reply.body.text).toContain("🟢 Today: $3.50 of $10.00 · $6.50 left today");
+		expect(reply.body.text).toContain("Saved");
+		expect(reply.body.text).toContain("Today: $3.50 of $10.00 · $6.50 left today");
 		expect(reply.body.text).toContain("Big today: $25.00");
 		const undoData = reply.body.reply_markup.inline_keyboard[0][0].callback_data as string;
 		expect(undoData).toMatch(/^undo:/);
 		expect((await db.expenses.listOn("2026-12-26")).length).toBe(3);
 
 		await tap(undoData);
-		expect(lastText()).toContain("↩️ Undone: removed 3 expenses.");
+		expect(lastText()).toContain("Undone: removed 3 expenses.");
 		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
 	});
 
 	it("saves nothing when a line is wrong", async () => {
 		await setUp();
 		await send("lunch 8000r\ncofee");
-		expect(lastText()).toContain("❌ Line 2");
+		expect(lastText()).toContain("Line 2");
 		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
 	});
 
@@ -135,7 +135,7 @@ describe("savings suggestion", () => {
 		await send("4");
 		await send("6");
 		await send("5");
-		expect(lastText()).toContain("✅ Suggested savings goal: $230.00");
+		expect(lastText()).toContain("Suggested savings goal: $230.00");
 		await tap("conv:230");
 		await tap("conv:6");
 		expect(await db.settings.get()).toMatchObject({ savingsGoalCents: 23000, dailyLimitCents: 600 });
@@ -168,7 +168,7 @@ describe("savings suggestion", () => {
 		await tap("conv:cancel");
 		expect(await db.conversation.get()).toBeNull();
 		await send("lunch 2");
-		expect(lastText()).toContain("✅ Saved");
+		expect(lastText()).toContain("Saved");
 	});
 });
 
@@ -186,7 +186,7 @@ describe("/clear", () => {
 		const yes = confirm.body.reply_markup.inline_keyboard[0][0].callback_data;
 		expect(yes).toBe("clear!:2026-12-26:2026-12-26");
 		await tap(yes);
-		expect(lastText()).toContain("🗑 Deleted 2 expenses.");
+		expect(lastText()).toContain("Deleted 2 expenses.");
 		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
 		expect((await db.expenses.listOn("2026-12-25")).length).toBe(1);
 	});
@@ -228,7 +228,7 @@ describe("commands", () => {
 		await setUp();
 		await send("lunch 4000r");
 		await send("/today");
-		expect(lastText()).toContain("🍚 lunch — 4,000៛ ($1.00)");
+		expect(lastText()).toContain("lunch — 4,000៛ ($1.00)");
 		await send("/month");
 		expect(lastText()).toContain("(money you had left)");
 		await send("/limit 12");
@@ -262,16 +262,16 @@ describe("scheduled messages", () => {
 		await send("lunch 4", OWNER, Date.UTC(2027, 0, 24, 5) / 1000);
 		await runScheduled(at("2027-01-24T16:59:00Z"), env);
 		const text = lastText();
-		expect(text).toContain("🌙 Day summary, Sun, Jan 24");
-		expect(text).toContain("📊 Month result");
-		expect(text).toContain("🏦 Total saved since you started: $296.00");
+		expect(text).toContain("Day summary, Sun, Jan 24");
+		expect(text).toContain("Month result");
+		expect(text).toContain("Total saved since you started: $296.00");
 	});
 
 	it("8 AM on payday: new month from last month's values, then the questions", async () => {
 		await setUp();
 		await runScheduled(at("2027-01-25T01:00:00Z"), env);
 		expect(await db.months.get("2027-01-25")).toMatchObject({ budgetCents: 50000, savingsGoalCents: 10000, isFirst: false });
-		expect(sent.at(-1)!.body.text).toContain("💰 Payday!");
+		expect(sent.at(-1)!.body.text).toContain("Payday!");
 
 		await send("600", OWNER, Date.UTC(2027, 0, 25, 2) / 1000);
 		await tap("conv:same");
@@ -402,7 +402,7 @@ describe("public-ready", () => {
 		sent = [];
 		await tap("lang:en");
 		const texts = sent.filter((c) => c.method === "sendMessage").map((c) => String(c.body.text));
-		expect(texts[0]).toContain("🔒 Privacy");
+		expect(texts[0]).toContain("Privacy");
 		expect(texts[1]).toContain("1/4");
 		await send("/privacy");
 		expect(lastText()).toContain("/clear → Everything deletes all of it");
@@ -433,7 +433,7 @@ describe("categories and quick buttons", () => {
 		expect(done.body.reply_markup.is_persistent).toBe(true);
 		await send("coffee 1.5\nGrab home 2");
 		expect((await db.expenses.listOn("2026-12-26")).map((e) => e.category)).toEqual(["drinks", "transport"]);
-		expect(lastText()).toContain("☕ coffee — $1.50");
+		expect(lastText()).toContain("coffee — $1.50");
 	});
 
 	it("tap a category, type an amount, then the next time tap a usual amount", async () => {
@@ -441,10 +441,10 @@ describe("categories and quick buttons", () => {
 		vi.setSystemTime(DEC_26_NOON * 1000);
 		await setUp();
 		await send("🍚 Food");
-		expect(lastText()).toContain("🍚 Food: how much?");
+		expect(lastText()).toContain("Food: how much?");
 		await send("8000r");
-		expect(lastText()).toContain("✅ Saved");
-		expect(lastText()).toContain("🍚 Food — 8,000៛ ($2.00)");
+		expect(lastText()).toContain("Saved");
+		expect(lastText()).toContain("Food — 8,000៛ ($2.00)");
 
 		await send("🍚 Food");
 		const question = [...sent].reverse().find((c) => c.method === "sendMessage")!;
@@ -476,8 +476,8 @@ describe("categories and quick buttons", () => {
 		await send("lunch 3\ncoffee 1");
 		await send("/month");
 		expect(lastText()).toContain("By category:");
-		expect(lastText()).toContain("🍚 Food: $3.00 (75%)");
-		expect(lastText()).toContain("☕ Drinks: $1.00 (25%)");
+		expect(lastText()).toContain("Food: $3.00 (75%)");
+		expect(lastText()).toContain("Drinks: $1.00 (25%)");
 	});
 });
 
@@ -499,7 +499,7 @@ describe("recurring costs", () => {
 		const when = [...sent].reverse().find((c) => c.method === "sendMessage")!;
 		expect(when.body.reply_markup.inline_keyboard.flat().map((b: any) => b.text)).toEqual(["Every month, on the 26th", "Every week, on Saturday", "Cancel"]);
 		await tap("conv:month");
-		expect(lastText()).toContain("✅ Added: 📱 Bills — $5.00, every month on the 26th");
+		expect(lastText()).toContain("Added: Bills — $5.00, every month on the 26th");
 		expect(lastText()).toContain("The first one will be logged on Tue, Jan 26");
 		expect(await db.recurring.list()).toMatchObject([{ description: "Bills", category: "bills", amount: 500, currency: "USD", every: "month", day: 26 }]);
 
@@ -510,7 +510,7 @@ describe("recurring costs", () => {
 		expect(logged).toMatchObject([{ description: "Bills", usdCents: 500, isBig: true, category: "bills" }]);
 		const messages = sent.filter((c) => c.method === "sendMessage");
 		expect(messages).toHaveLength(1);
-		expect(messages[0]!.body.text).toContain("🔁 Paid today, logged for you:");
+		expect(messages[0]!.body.text).toContain("Paid today, logged for you:");
 
 		await runScheduled(Date.parse("2027-01-27T00:00:00Z"), env);
 		expect(await db.expenses.listOn("2027-01-27")).toEqual([]);
@@ -549,20 +549,20 @@ describe("Khmer language", () => {
 		await tap("conv:skip");
 		await send("4");
 		const done = sent.filter((c) => c.method === "sendMessage").at(-1)!;
-		expect(String(done.body.text)).toContain("✅ រៀបចំរួចរាល់!");
+		expect(String(done.body.text)).toContain("រៀបចំរួចរាល់!");
 		expect(done.body.reply_markup.keyboard.flat().map((b: any) => b.text ?? b)).toContain("🍚 អាហារ");
 
 		await send("🍚 អាហារ");
 		expect(lastText()).toContain("អាហារ៖ ប៉ុន្មាន?");
 		await send("8000r");
-		expect(lastText()).toContain("✅ បានរក្សាទុក");
+		expect(lastText()).toContain("បានរក្សាទុក");
 		const rows = await db.expenses.listOn("2026-12-26");
 		expect(rows.map((r) => [r.description, r.category, r.originalAmount])).toEqual([["អាហារ", "food", 8000]]);
 
 		await send("/language");
 		await tap("lang:en");
 		await send("/today");
-		expect(lastText()).toContain("📅 Today");
+		expect(lastText()).toContain("Today");
 	});
 
 	it("errors are in Khmer too", async () => {

@@ -1,6 +1,4 @@
-import { CATEGORY_EMOJI } from "../domain/categories";
 import { daysBetween } from "../domain/dates";
-import { LEVEL_EMOJI } from "../domain/money";
 import { nextDueAfter } from "../domain/recurring";
 import type { Suggestion } from "../domain/suggest";
 import { ordinal, plural, prettyDate, tr, WEEKDAY_NAMES, type Lang } from "../i18n";
@@ -29,19 +27,19 @@ export function formatExpenseLine(
 ): string {
 	const original = formatAmount(e.originalAmount, e.currency);
 	const converted = e.currency === "KHR" ? ` (${usd(e.usdCents)})` : "";
-	return `${CATEGORY_EMOJI[e.category]} ${e.description} — ${original}${converted}${e.isBig ? tr(L, " (big)") : ""}`;
+	return `${e.description} — ${original}${converted}${e.isBig ? tr(L, " (big)") : ""}`;
 }
 
 export function formatStatus(s: Snapshot, L: Lang = "en"): string {
 	const lines: string[] = [];
 	const left = s.dailyLimitCents - s.dailySpentCents;
 	const todayLeft = left >= 0 ? tr(L, "{0} left today", usd(left)) : tr(L, "{0} over today's limit", usd(-left));
-	lines.push(`${LEVEL_EMOJI[s.level]} ${tr(L, "Today: {0} of {1}", usd(s.dailySpentCents), usd(s.dailyLimitCents))} · ${todayLeft}`);
+	lines.push(`${tr(L, "Today: {0} of {1}", usd(s.dailySpentCents), usd(s.dailyLimitCents))} · ${todayLeft}`);
 	if (s.bigSpentCents > 0) lines.push(tr(L, "Big today: {0} (month only)", usd(s.bigSpentCents)));
 	const days = tr(L, "{0} left", plural(s.daysLeft, "day", L));
 	if (s.numbers.overByCents > 0) {
 		lines.push(`${tr(L, "This month: {0} over your money to spend", usd(s.numbers.overByCents))} · ${days}`);
-		lines.push(tr(L, "⚠️ Going over is OK, but it comes out of your savings (now {0}).", usd(s.numbers.savedCents)));
+		lines.push(tr(L, "Going over is OK, but it comes out of your savings (now {0}).", usd(s.numbers.savedCents)));
 	} else {
 		lines.push(`${tr(L, "This month: {0} left to spend", usd(s.numbers.leftToSpendCents))} · ${days}`);
 	}
@@ -49,11 +47,11 @@ export function formatStatus(s: Snapshot, L: Lang = "en"): string {
 }
 
 export function formatSavedReply(expenses: NewExpense[], s: Snapshot, L: Lang = "en"): string {
-	return [tr(L, "✅ Saved"), ...expenses.map((e) => formatExpenseLine(e, L)), "", formatStatus(s, L)].join("\n");
+	return [tr(L, "Saved"), ...expenses.map((e) => formatExpenseLine(e, L)), "", formatStatus(s, L)].join("\n");
 }
 
 export function formatRecurringLogged(expenses: NewExpense[], s: Snapshot, L: Lang = "en"): string {
-	return [tr(L, "🔁 Paid today, logged for you:"), ...expenses.map((e) => formatExpenseLine(e, L)), "", formatStatus(s, L)].join("\n");
+	return [tr(L, "Paid today, logged for you:"), ...expenses.map((e) => formatExpenseLine(e, L)), "", formatStatus(s, L)].join("\n");
 }
 
 export function everyText(r: Pick<Recurring, "every" | "day">, L: Lang = "en"): string {
@@ -61,40 +59,40 @@ export function everyText(r: Pick<Recurring, "every" | "day">, L: Lang = "en"): 
 }
 
 export function formatRecurringLine(r: Recurring, L: Lang = "en"): string {
-	return `${CATEGORY_EMOJI[r.category]} ${r.description} — ${formatAmount(r.amount, r.currency)}, ${everyText(r, L)}`;
+	return `${r.description} — ${formatAmount(r.amount, r.currency)}, ${everyText(r, L)}`;
 }
 
 export function formatRecurringList(list: Recurring[], L: Lang = "en"): string {
 	if (list.length === 0) {
 		return [
-			tr(L, "🔁 Regular costs"),
+			tr(L, "Regular costs"),
 			"",
 			tr(L, "You have none yet. Add things you pay again and again, like internet or a phone plan, and I'll log them for you automatically on the day you pay."),
 		].join("\n");
 	}
 	return [
-		tr(L, "🔁 Regular costs, logged for you automatically at 7:00 AM:"),
+		tr(L, "Regular costs, logged for you automatically at 7:00 AM:"),
 		"",
 		...list.map((r) => formatRecurringLine(r, L)),
 		"",
-		tr(L, "They count for the month, not your daily limit. Tap 🗑 to remove one."),
+		tr(L, "They count for the month, not your daily limit. Tap one below to remove it."),
 	].join("\n");
 }
 
 export function formatRecurringAdded(r: Recurring, today: string, L: Lang = "en"): string {
 	return [
-		tr(L, "✅ Added: {0}", formatRecurringLine(r, L)),
+		tr(L, "Added: {0}", formatRecurringLine(r, L)),
 		tr(L, "The first one will be logged on {0}.", prettyDate(nextDueAfter(r, today), L)),
 		tr(L, "If you already paid today, log it as usual."),
 	].join("\n");
 }
 
 export function formatUndone(count: number, s: Snapshot, L: Lang = "en"): string {
-	return [tr(L, "↩️ Undone: removed {0}.", plural(count, "expense", L)), "", formatStatus(s, L)].join("\n");
+	return [tr(L, "Undone: removed {0}.", plural(count, "expense", L)), "", formatStatus(s, L)].join("\n");
 }
 
 export function formatErrors(errors: string[], L: Lang = "en"): string {
-	const list = errors.map((e) => `❌ ${e}`).join("\n");
+	const list = errors.join("\n");
 	if (errors.length === 1) return list;
 	return `${list}\n\n${tr(L, "Nothing was saved. Fix the lines and send the whole message again.")}`;
 }
@@ -134,14 +132,14 @@ export const HELP_TEXT = helpText("en");
 
 export function currencyRule(L: Lang = "en"): string {
 	return [
-		tr(L, "💵 Dollars: just the number → 2 or 1.5"),
-		tr(L, "🇰🇭 Riel: add r at the end → 8000r"),
+		tr(L, "Dollars: just the number → 2 or 1.5"),
+		tr(L, "Riel: add r at the end → 8000r"),
 	].join("\n");
 }
 
 export function startText(L: Lang = "en"): string {
 	return [
-		tr(L, "👇 Tap a category below, then tap or type the amount."),
+		tr(L, "Tap a category below, then tap or type the amount."),
 		tr(L, "Or just type it, for example: lunch 8000r"),
 		"",
 		currencyRule(L),
@@ -152,7 +150,7 @@ export function startText(L: Lang = "en"): string {
 
 export function privacyText(L: Lang = "en"): string {
 	return [
-		tr(L, "🔒 Privacy"),
+		tr(L, "Privacy"),
 		tr(L, "I store only what you send me: your setup answers and your expenses, linked to your Telegram account number. Other users can never see them."),
 		tr(L, "/export downloads everything I have about you. /clear → Everything deletes all of it, right away."),
 	].join("\n\n");
@@ -161,14 +159,14 @@ export function privacyText(L: Lang = "en"): string {
 export const PRIVACY_TEXT = privacyText("en");
 
 export function slowDownText(L: Lang = "en"): string {
-	return tr(L, "⏳ That's a lot of messages at once. Please wait a minute and try again.");
+	return tr(L, "That's a lot of messages at once. Please wait a minute and try again.");
 }
 
 export const SLOW_DOWN_TEXT = slowDownText("en");
 
 export function formatToday(expenses: Expense[], s: Snapshot, L: Lang = "en"): string {
 	const list = expenses.length > 0 ? expenses.map((e) => formatExpenseLine(e, L)) : [tr(L, "Nothing logged today yet.")];
-	return [tr(L, "📅 Today, {0}", prettyDate(s.date, L)), ...list, "", formatStatus(s, L)].join("\n");
+	return [tr(L, "Today, {0}", prettyDate(s.date, L)), ...list, "", formatStatus(s, L)].join("\n");
 }
 
 export function formatMonth(s: Snapshot, byCategory: { category: Category; cents: number }[] = [], L: Lang = "en"): string {
@@ -176,7 +174,7 @@ export function formatMonth(s: Snapshot, byCategory: { category: Category; cents
 	const totalDays = daysBetween(month.periodStart, month.periodEnd);
 	const dayNumber = totalDays - s.daysLeft + 1;
 	const lines = [
-		tr(L, "📆 This month: {0} – {1}", prettyDate(month.periodStart, L), prettyDate(month.periodEnd, L)),
+		tr(L, "This month: {0} – {1}", prettyDate(month.periodStart, L), prettyDate(month.periodEnd, L)),
 		`${tr(L, "Day {0} of {1}", dayNumber, totalDays)} · ${tr(L, "{0} left", plural(s.daysLeft, "day", L))}`,
 		"",
 		`${tr(L, "Budget: {0}", usd(month.budgetCents))}${month.isFirst ? tr(L, " (money you had left)") : tr(L, " (salary)")}`,
@@ -191,23 +189,23 @@ export function formatMonth(s: Snapshot, byCategory: { category: Category; cents
 		lines.push("", tr(L, "By category:"));
 		for (const c of byCategory) {
 			const share = s.monthSpentCents > 0 ? Math.round((c.cents / s.monthSpentCents) * 100) : 0;
-			lines.push(`${CATEGORY_EMOJI[c.category]} ${categoryLabel(c.category, L)}: ${usd(c.cents)} (${share}%)`);
+			lines.push(`${categoryLabel(c.category, L)}: ${usd(c.cents)} (${share}%)`);
 		}
 		lines.push("");
 	}
 	if (numbers.overByCents > 0) {
-		lines.push(tr(L, "⚠️ {0} over your money to spend. It comes out of your savings.", usd(numbers.overByCents)));
+		lines.push(tr(L, "{0} over your money to spend. It comes out of your savings.", usd(numbers.overByCents)));
 	} else {
 		const perDay = Math.floor(numbers.leftToSpendCents / s.daysLeft);
 		lines.push(tr(L, "Left to spend: {0} · about {1} a day", usd(numbers.leftToSpendCents), usd(perDay)));
 	}
-	const goal = month.savingsGoalCents > 0 ? (numbers.goalMet ? tr(L, " ✅ on track for your goal") : tr(L, " ⚠️ below your goal")) : "";
+	const goal = month.savingsGoalCents > 0 ? (numbers.goalMet ? tr(L, " (on track for your goal)") : tr(L, " (below your goal)")) : "";
 	lines.push(`${tr(L, "Saved so far: {0}", usd(numbers.savedCents))}${goal}`);
 	return lines.join("\n");
 }
 
 export function reminderText(L: Lang = "en"): string {
-	return tr(L, "📝 Nothing logged today yet. Did you spend anything?\nSend it now, or tap the button if you spent nothing.");
+	return tr(L, "Nothing logged today yet. Did you spend anything?\nSend it now, or tap the button if you spent nothing.");
 }
 
 export const REMINDER_TEXT = reminderText("en");
@@ -221,35 +219,35 @@ export interface NightlyInput {
 export function formatNightly({ snapshot: s, streak, totalSavedCents }: NightlyInput, L: Lang = "en"): string {
 	const { month, numbers } = s;
 	const lines = [
-		tr(L, "🌙 Day summary, {0}", prettyDate(s.date, L)),
-		`${LEVEL_EMOJI[s.level]} ${tr(L, "Spent today: {0} of {1}", usd(s.dailySpentCents), usd(s.dailyLimitCents))}`,
+		tr(L, "Day summary, {0}", prettyDate(s.date, L)),
+		tr(L, "Spent today: {0} of {1}", usd(s.dailySpentCents), usd(s.dailyLimitCents)),
 	];
 	if (s.bigSpentCents > 0) lines.push(tr(L, "Big today: {0} (month only)", usd(s.bigSpentCents)));
-	lines.push(streak > 0 ? tr(L, "🔥 Streak: {0}", plural(streak, "day", L)) : tr(L, "🔥 Streak: 0 — start a new one tomorrow"));
+	lines.push(streak > 0 ? tr(L, "Streak: {0}", plural(streak, "day", L)) : tr(L, "Streak: 0 — start a new one tomorrow"));
 
 	const isLastDay = s.date === month.periodEnd;
 	if (!isLastDay) {
 		if (numbers.overByCents > 0) {
-			lines.push(tr(L, "⚠️ This month: {0} over your money to spend", usd(numbers.overByCents)));
+			lines.push(tr(L, "This month: {0} over your money to spend", usd(numbers.overByCents)));
 		} else {
 			lines.push(tr(L, "This month: {0} left to spend · {1} days to go", usd(numbers.leftToSpendCents), s.daysLeft - 1));
 		}
 		const goal = month.savingsGoalCents > 0 ? tr(L, " (goal {0})", usd(month.savingsGoalCents)) : "";
-		lines.push(`${tr(L, "💰 Saved so far this month: {0}", usd(numbers.savedCents))}${goal}`);
+		lines.push(`${tr(L, "Saved so far this month: {0}", usd(numbers.savedCents))}${goal}`);
 		return lines.join("\n");
 	}
 
-	lines.push("", tr(L, "📊 Month result: {0} – {1}", prettyDate(month.periodStart, L), prettyDate(month.periodEnd, L)));
+	lines.push("", tr(L, "Month result: {0} – {1}", prettyDate(month.periodStart, L), prettyDate(month.periodEnd, L)));
 	lines.push(tr(L, "Budget {0} · spent {1}", usd(month.budgetCents), usd(s.monthSpentCents)));
 	if (month.savingsGoalCents === 0) {
 		lines.push(tr(L, "Saved {0}", usd(numbers.savedCents)));
 	} else if (numbers.goalMet) {
-		lines.push(tr(L, "Saved {0} · ✅ goal of {1} reached!", usd(numbers.savedCents), usd(month.savingsGoalCents)));
+		lines.push(tr(L, "Saved {0} · goal of {1} reached!", usd(numbers.savedCents), usd(month.savingsGoalCents)));
 	} else {
 		const short = month.savingsGoalCents - numbers.savedCents;
-		lines.push(tr(L, "Saved {0} · ⚠️ {1} short of your {2} goal", usd(numbers.savedCents), usd(short), usd(month.savingsGoalCents)));
+		lines.push(tr(L, "Saved {0} · {1} short of your {2} goal", usd(numbers.savedCents), usd(short), usd(month.savingsGoalCents)));
 	}
-	if (totalSavedCents !== undefined) lines.push(tr(L, "🏦 Total saved since you started: {0}", usd(totalSavedCents)));
+	if (totalSavedCents !== undefined) lines.push(tr(L, "Total saved since you started: {0}", usd(totalSavedCents)));
 	lines.push("", tr(L, "Payday is tomorrow! I'll ask about your new salary at 8:00 AM."));
 	return lines.join("\n");
 }
@@ -268,7 +266,7 @@ function costEvery(every: Suggestion["costs"][number]["every"], L: Lang): string
 }
 
 export function formatSuggestion(s: Suggestion, salaryCents: number, L: Lang = "en"): string {
-	const lines = [tr(L, "💡 Your regular costs in an average month:")];
+	const lines = [tr(L, "Your regular costs in an average month:")];
 	for (const c of s.costs) {
 		const known = COST_NAMES[c.description];
 		const name = known !== undefined ? tr(L, known) : c.description;
@@ -280,20 +278,20 @@ export function formatSuggestion(s: Suggestion, salaryCents: number, L: Lang = "
 	if (s.freeCents <= 0) {
 		lines.push(
 			"",
-			tr(L, "⚠️ These costs are more than your salary ({0}), so I suggest no savings goal for now.", usd(salaryCents)),
+			tr(L, "These costs are more than your salary ({0}), so I suggest no savings goal for now.", usd(salaryCents)),
 			tr(L, "Try lowering a cost, then ask again with /suggest."),
 		);
 	} else {
 		lines.push(
 			tr(L, "Salary {0} − that = {1} free", usd(salaryCents), usd(s.freeCents)),
 			"",
-			tr(L, "✅ Suggested savings goal: {0} a month", usd(s.suggestedGoalCents)),
+			tr(L, "Suggested savings goal: {0} a month", usd(s.suggestedGoalCents)),
 			tr(L, "   (70% of your free money; the rest is room for unplanned spending)"),
 		);
 		if (s.ruleGoalCents <= s.freeCents && s.ruleGoalCents !== s.suggestedGoalCents) {
 			lines.push(tr(L, "   A common rule is saving 20% of income: {0}", usd(s.ruleGoalCents)));
 		}
 	}
-	lines.push(tr(L, "✅ Suggested daily limit: {0}", usd(s.suggestedLimitCents)));
+	lines.push(tr(L, "Suggested daily limit: {0}", usd(s.suggestedLimitCents)));
 	return lines.join("\n");
 }

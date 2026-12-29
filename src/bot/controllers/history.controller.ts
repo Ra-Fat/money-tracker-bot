@@ -13,7 +13,7 @@ function what(range: ClearRange, L: Lang): string {
 export function registerHistoryController(bot: Bot<BotContext>): void {
 	bot.command("clear", async (ctx) => {
 		if (!(await requireSettings(ctx))) return;
-		return ctx.reply(tr(ctx.lang, "🗑 What do you want to delete?"), { reply_markup: clearMenuKeyboard(ctx.lang) });
+		return ctx.reply(tr(ctx.lang, "What do you want to delete?"), { reply_markup: clearMenuKeyboard(ctx.lang) });
 	});
 
 	bot.callbackQuery(/^clear:(today|month|all|reset|cancel)$/, async (ctx) => {
@@ -23,7 +23,7 @@ export function registerHistoryController(bot: Bot<BotContext>): void {
 		if (scope === "cancel") return ctx.editMessageText(tr(L, "OK, nothing was deleted."));
 		if (scope === "reset") {
 			return ctx.editMessageText(
-				tr(L, "⚠️ Delete EVERYTHING: all expenses, months and your settings? You will answer the setup questions again. This can't be undone."),
+				tr(L, "Delete EVERYTHING: all expenses, months and your settings? You will answer the setup questions again. This can't be undone."),
 				{ reply_markup: confirmResetKeyboard(L) },
 			);
 		}
@@ -31,7 +31,7 @@ export function registerHistoryController(bot: Bot<BotContext>): void {
 		if (!settings) return;
 		const range = await ctx.services.history.preview(scope as "today" | "month" | "all", settings, todayOf(ctx));
 		if (range.count === 0) return ctx.editMessageText(tr(L, "There's nothing to delete in {0}.", what(range, L)));
-		return ctx.editMessageText(tr(L, "⚠️ Delete {0}: {1}? This can't be undone.", plural(range.count, "expense", L), what(range, L)), {
+		return ctx.editMessageText(tr(L, "Delete {0}: {1}? This can't be undone.", plural(range.count, "expense", L), what(range, L)), {
 			reply_markup: confirmClearKeyboard(range.start, range.end, L),
 		});
 	});
@@ -41,9 +41,9 @@ export function registerHistoryController(bot: Bot<BotContext>): void {
 		await ctx.answerCallbackQuery();
 		if (!ctx.match[1]) {
 			await ctx.services.history.deleteEverything();
-			return ctx.editMessageText(tr(L, "🗑 Everything was deleted. Send /start to set up again."));
+			return ctx.editMessageText(tr(L, "Everything was deleted. Send /start to set up again."));
 		}
 		const removed = await ctx.services.history.deleteBetween(ctx.match[1], ctx.match[2]!);
-		return ctx.editMessageText(tr(L, "🗑 Deleted {0}.", plural(removed, "expense", L)));
+		return ctx.editMessageText(tr(L, "Deleted {0}.", plural(removed, "expense", L)));
 	});
 }

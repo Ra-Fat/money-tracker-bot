@@ -6,7 +6,7 @@ It runs on Cloudflare Workers with a D1 database and stays within the free plan.
 
 - Log expenses by message: `lunch 8000r`, `coffee 1.5`, or several lines at once
 - `big shoes 25` counts toward the month but not the daily limit
-- Each reply shows today's total, what's left, 🟢 / 🟡 / 🔴, and an Undo button
+- Each reply shows today's total, what's left, and an Undo button
 - Category buttons (🍚 Food, ☕ Drinks, ⛽ Transport…): tap one, then tap a recent amount or type one
 - Regular costs (internet, phone…) logged automatically on the day you pay them (`/recurring`)
 - Khmer and English: chosen at `/start`, changed any time with `/language`

@@ -24,6 +24,6 @@ export function registerSuggestController(bot: Bot<BotContext>): void {
 		const result = await ctx.services.settings.applySuggestion(goal, limit, todayOf(ctx));
 		if (!result?.ok) return;
 		const note = result.goalStartsNextMonth ? `\n${tr(L, "The savings goal starts from your next payday.")}` : "";
-		return ctx.reply(`${tr(L, "✅ Savings goal {0}, daily limit {1}.", usd(goal), usd(limit))}${note}\n\n${formatStatus(result.snapshot, L)}`);
+		return ctx.reply(`${tr(L, "Savings goal {0}, daily limit {1}.", usd(goal), usd(limit))}${note}\n\n${formatStatus(result.snapshot, L)}`);
 	});
 }
