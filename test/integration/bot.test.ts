@@ -572,3 +572,26 @@ describe("Khmer language", () => {
 		expect(lastText()).toContain("រកមិនឃើញចំនួនទឹកប្រាក់");
 	});
 });
+
+describe("/start for someone already set up", () => {
+	it("is short, keeps the buttons, and leaves the full list to /help", async () => {
+		await setUp();
+		await send("/start");
+		const reply = sent.filter((c) => c.method === "sendMessage").at(-1)!;
+		expect(String(reply.body.text)).toContain("Tap a category below");
+		expect(String(reply.body.text)).not.toContain("/salary");
+		expect(reply.body.reply_markup.keyboard).toBeDefined();
+		await send("/help");
+		expect(lastText()).toContain("/salary 600");
+	});
+
+	it("asks for a language first if they never chose one", async () => {
+		await setUp();
+		await db.preferences.setLanguage("en", "x");
+		await env.DB.prepare("DELETE FROM preferences").run();
+		await send("/start");
+		expect(lastText()).toContain("Choose your language");
+		await tap("lang:km");
+		expect(lastText()).toContain("ចុចប្រភេទខាងក្រោម");
+	});
+});

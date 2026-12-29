@@ -132,6 +132,15 @@ export function helpText(L: Lang = "en"): string {
 
 export const HELP_TEXT = helpText("en");
 
+export function startText(L: Lang = "en"): string {
+	return [
+		tr(L, "👇 Tap a category below, then tap or type the amount."),
+		tr(L, "Or just type it, for example: lunch 8000r"),
+		"",
+		tr(L, "All commands: tap Menu, or send /help."),
+	].join("\n");
+}
+
 export function privacyText(L: Lang = "en"): string {
 	return [
 		tr(L, "🔒 Privacy"),

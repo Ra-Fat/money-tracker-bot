@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import { isLang, ordinal, plural, tr } from "../../i18n";
 import type { Category, Currency, Every } from "../../models";
-import { formatRecurringAdded, formatSavedReply, helpText, privacyText, usd } from "../../views/messages";
+import { formatRecurringAdded, formatSavedReply, helpText, privacyText, startText, usd } from "../../views/messages";
 import { ask } from "../ask";
 import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
 import { answer, isRecurringStep, isSetupStep, isStep, type Data, type Step } from "../conversation";
@@ -11,8 +11,8 @@ const CHOOSE_LANGUAGE = "🌐 សូមជ្រើសរើសភាសា / Ch
 
 export function registerConversationController(bot: Bot<BotContext>): void {
 	bot.command("start", async (ctx) => {
-		if (await ctx.services.settings.get()) return ctx.reply(helpText(ctx.lang), { reply_markup: categoryKeyboard(ctx.lang) });
 		if (!(await ctx.services.preferences.language())) return ctx.reply(CHOOSE_LANGUAGE, { reply_markup: languageKeyboard() });
+		if (await ctx.services.settings.get()) return ctx.reply(startText(ctx.lang), { reply_markup: categoryKeyboard(ctx.lang) });
 		return welcome(ctx);
 	});
 
@@ -25,7 +25,7 @@ export function registerConversationController(bot: Bot<BotContext>): void {
 		ctx.lang = lang;
 		await ctx.answerCallbackQuery();
 		await ctx.editMessageText(tr(lang, "✅ Language: English"));
-		if (await ctx.services.settings.get()) return ctx.reply(helpText(lang), { reply_markup: categoryKeyboard(lang) });
+		if (await ctx.services.settings.get()) return ctx.reply(startText(lang), { reply_markup: categoryKeyboard(lang) });
 		if (await ctx.services.conversation.current()) return;
 		return welcome(ctx);
 	});
