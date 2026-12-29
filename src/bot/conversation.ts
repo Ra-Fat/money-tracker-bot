@@ -8,7 +8,7 @@ import { ordinal as ordinalIn, tr, trError, WEEKDAY_NAMES, type Lang } from "../
 import { formatAmount } from "../lib/format-money";
 import type { Failure } from "../lib/message";
 import type { Category, Currency } from "../models";
-import { categoryLabel, formatSuggestion, usd } from "../views/messages";
+import { categoryLabel, currencyRule, formatSuggestion, usd } from "../views/messages";
 
 type CostPart = "daily" | "fuel" | "bills";
 const NONE_WORDS = new Set(["none", "no", "nothing", "skip", "0", "គ្មាន", "ទេ", "រំលង"]);
@@ -172,9 +172,9 @@ export function question(step: Step, data: Data, today: string, L: Lang = "en"):
 					return [formatAmount(n, currency), currency === "KHR" ? `${n}r` : String(n / 100)];
 				});
 			buttons.push([tr(L, "Cancel"), "cancel"]);
-			const hint = buttons.length > 1 ? tr(L, "Tap an amount, or type a new one.") : tr(L, "Type the amount, for example 2 or 8000r.");
+			const hint = buttons.length > 1 ? tr(L, "Tap an amount, or type a new one.") : tr(L, "Type the amount.");
 			const emoji = CATEGORY_EMOJI[data.category as Category];
-			return { text: `${emoji} ${tr(L, "{0}: how much?", String(data.label))}\n${hint} ${tr(L, "You can add a name too: noodles 8000r")}`, buttons };
+			return { text: `${emoji} ${tr(L, "{0}: how much?", String(data.label))}\n${hint}\n\n${currencyRule(L)}`, buttons };
 		}
 		case "recurring:what":
 			return {

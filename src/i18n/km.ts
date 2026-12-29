@@ -79,9 +79,10 @@ export const KM: Record<string, string> = {
 	"5/5 Last one: how much money do you have left to spend until your next payday ({0})?":
 		"5/5 សំណួរចុងក្រោយ៖ តើអ្នកនៅសល់លុយប៉ុន្មានសម្រាប់ចាយ រហូតដល់ថ្ងៃបើកប្រាក់ខែលើកក្រោយ ({0})?",
 	"Tap an amount, or type a new one.": "ចុចចំនួនមួយ ឬវាយចំនួនថ្មី។",
-	"Type the amount, for example 2 or 8000r.": "វាយចំនួនទឹកប្រាក់ ឧទាហរណ៍ 2 ឬ 8000r។",
+	"Type the amount.": "វាយចំនួនទឹកប្រាក់។",
+	"💵 Dollars: just the number → 2 or 1.5": "💵 ដុល្លារ៖ វាយតែលេខ → 2 ឬ 1.5",
+	"🇰🇭 Riel: add r at the end → 8000r": "🇰🇭 រៀល៖ បន្ថែម r នៅខាងចុង → 8000r",
 	"{0}: how much?": "{0}៖ ប៉ុន្មាន?",
-	"You can add a name too: noodles 8000r": "អ្នកក៏អាចដាក់ឈ្មោះបានដែរ៖ គុយទាវ 8000r",
 	"🔁 What do you pay regularly? Tap a category, or type a name (for example: internet, or internet 5).":
 		"🔁 តើអ្នកបង់អ្វីជាប្រចាំ? ចុចប្រភេទ ឬវាយឈ្មោះ (ឧទាហរណ៍៖ អ៊ីនធឺណិត ឬ អ៊ីនធឺណិត 5)។",
 	"How much do you pay for {0} each time? For example: 5 or 20000r": "តើអ្នកបង់ {0} ប៉ុន្មានក្នុងមួយដង? ឧទាហរណ៍៖ 5 ឬ 20000r",
@@ -154,8 +155,8 @@ export const KM: Record<string, string> = {
 	"Or just type it, for example: lunch 8000r": "ឬវាយផ្ទាល់ ឧទាហរណ៍៖ បាយ 8000r",
 	"All commands: tap Menu, or send /help.": "ពាក្យបញ្ជាទាំងអស់៖ ចុច Menu ឬផ្ញើ /help ។",
 	"Or type what you spend, one per line:": "ឬវាយអ្វីដែលអ្នកចាយ មួយបន្ទាត់មួយ៖",
-	"lunch 8000r   → riel": "បាយ 8000r   → រៀល",
-	"coffee 1.5    → dollars (no currency = $)": "កាហ្វេ 1.5    → ដុល្លារ (គ្មានរូបិយប័ណ្ណ = $)",
+	"lunch 8000r   → riel (add r)": "បាយ 8000r   → រៀល (បន្ថែម r)",
+	"coffee 1.5    → dollars (just the number)": "កាហ្វេ 1.5    → ដុល្លារ (វាយតែលេខ)",
 	"big shoes 25  → a rare, larger cost (counts for the month, not the daily limit)": "big ស្បែកជើង 25  → ចំណាយធំម្តងម្កាល (គិតក្នុងខែ មិនគិតក្នុងកម្រិតប្រចាំថ្ងៃ)",
 	"You can send several lines in one message, and tap Undo if you made a mistake.": "អ្នកអាចផ្ញើច្រើនបន្ទាត់ក្នុងសារតែមួយ ហើយចុច ត្រឡប់វិញ បើវាយខុស។",
 	"/today — today's expenses": "/today — ការចំណាយថ្ងៃនេះ",

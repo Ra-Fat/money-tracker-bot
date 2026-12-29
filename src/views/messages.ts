@@ -105,8 +105,8 @@ export function helpText(L: Lang = "en"): string {
 		"",
 		tr(L, "Or type what you spend, one per line:"),
 		"",
-		tr(L, "lunch 8000r   → riel"),
-		tr(L, "coffee 1.5    → dollars (no currency = $)"),
+		tr(L, "lunch 8000r   → riel (add r)"),
+		tr(L, "coffee 1.5    → dollars (just the number)"),
 		tr(L, "big shoes 25  → a rare, larger cost (counts for the month, not the daily limit)"),
 		"",
 		tr(L, "You can send several lines in one message, and tap Undo if you made a mistake."),
@@ -132,10 +132,19 @@ export function helpText(L: Lang = "en"): string {
 
 export const HELP_TEXT = helpText("en");
 
+export function currencyRule(L: Lang = "en"): string {
+	return [
+		tr(L, "💵 Dollars: just the number → 2 or 1.5"),
+		tr(L, "🇰🇭 Riel: add r at the end → 8000r"),
+	].join("\n");
+}
+
 export function startText(L: Lang = "en"): string {
 	return [
 		tr(L, "👇 Tap a category below, then tap or type the amount."),
 		tr(L, "Or just type it, for example: lunch 8000r"),
+		"",
+		currencyRule(L),
 		"",
 		tr(L, "All commands: tap Menu, or send /help."),
 	].join("\n");
