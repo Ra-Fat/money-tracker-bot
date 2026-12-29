@@ -17,6 +17,7 @@ function expense(overrides: Partial<NewExpense> = {}): NewExpense {
 		rielPerDollar: 4000,
 		usdCents: 200,
 		isBig: false,
+		category: "food",
 		...overrides,
 	};
 }

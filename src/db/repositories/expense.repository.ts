@@ -1,8 +1,8 @@
-import type { Expense, NewExpense, Totals } from "../../models";
+import type { Category, Currency, Expense, NewExpense, Totals } from "../../models";
 
 const COLUMNS = `id, local_date AS localDate, created_at AS createdAt, description,
 	original_amount AS originalAmount, currency, riel_per_dollar AS rielPerDollar,
-	usd_cents AS usdCents, is_big AS isBig, batch_id AS batchId`;
+	usd_cents AS usdCents, is_big AS isBig, category, batch_id AS batchId`;
 
 type ExpenseRow = Omit<Expense, "isBig"> & { isBig: number };
 const toExpense = (row: ExpenseRow): Expense => ({ ...row, isBig: row.isBig === 1 });
@@ -16,12 +16,12 @@ export class ExpenseRepository {
 	async insertBatch(expenses: NewExpense[], batchId: string): Promise<void> {
 		const insert = this.db.prepare(
 			`INSERT INTO expenses (user_id, local_date, created_at, description, original_amount, currency,
-			                       riel_per_dollar, usd_cents, is_big, batch_id)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			                       riel_per_dollar, usd_cents, is_big, category, batch_id)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		);
 		await this.db.batch(
 			expenses.map((e) =>
-				insert.bind(this.userId, e.localDate, e.createdAt, e.description, e.originalAmount, e.currency, e.rielPerDollar, e.usdCents, e.isBig ? 1 : 0, batchId),
+				insert.bind(this.userId, e.localDate, e.createdAt, e.description, e.originalAmount, e.currency, e.rielPerDollar, e.usdCents, e.isBig ? 1 : 0, e.category, batchId),
 			),
 		);
 	}
@@ -64,6 +64,31 @@ export class ExpenseRepository {
 			.bind(this.userId, start, end)
 			.all<{ date: string; cents: number }>();
 		return new Map(results.map((r) => [r.date, r.cents]));
+	}
+
+	async frequentAmounts(category: Category, limit: number): Promise<{ amount: number; currency: Currency }[]> {
+		const { results } = await this.db
+			.prepare(
+				`SELECT original_amount AS amount, currency FROM expenses
+				 WHERE user_id = ? AND category = ? AND is_big = 0
+				 GROUP BY original_amount, currency
+				 ORDER BY COUNT(*) DESC, MAX(id) DESC LIMIT ?`,
+			)
+			.bind(this.userId, category, limit)
+			.all<{ amount: number; currency: Currency }>();
+		return results;
+	}
+
+	async totalsByCategoryBetween(start: string, end: string): Promise<{ category: Category; cents: number }[]> {
+		const { results } = await this.db
+			.prepare(
+				`SELECT category, SUM(usd_cents) AS cents FROM expenses
+				 WHERE user_id = ? AND local_date BETWEEN ? AND ?
+				 GROUP BY category ORDER BY cents DESC`,
+			)
+			.bind(this.userId, start, end)
+			.all<{ category: Category; cents: number }>();
+		return results;
 	}
 
 	async countBetween(start: string, end: string): Promise<number> {

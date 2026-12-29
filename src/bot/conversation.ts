@@ -1,7 +1,10 @@
 import { DEFAULT_RIEL_PER_DOLLAR } from "../config/constants";
 import { addDays, periodFor } from "../domain/dates";
 import { toUsdCents } from "../domain/money";
-import { parseAmount } from "../domain/parse";
+import { CATEGORY_EMOJI } from "../domain/categories";
+import { parseAmount, parseLine } from "../domain/parse";
+import { formatAmount } from "../lib/format-money";
+import type { Currency } from "../models";
 import { monthlyFromEvery, suggest, type Cost } from "../domain/suggest";
 import { formatSuggestion, usd } from "../views/messages";
 
@@ -74,7 +77,8 @@ export type Step =
 	| "setup:left"
 	| "payday:salary"
 	| "payday:goal"
-	| "suggest:costs";
+	| "suggest:costs"
+	| "quick:amount";
 
 export type Data = Record<string, number | string>;
 
@@ -154,6 +158,20 @@ export function question(step: Step, data: Data, today: string): Question {
 				text: `5/5 Last one: how much money do you have left to spend until your next payday (${nextPayday})?`,
 			};
 		}
+		case "quick:amount": {
+			const buttons: [string, string][] = String(data.amounts ?? "")
+				.split("|")
+				.filter((a) => a !== "")
+				.map((a) => {
+					const [amount, currency] = a.split(":") as [string, Currency];
+					const n = Number(amount);
+					return [formatAmount(n, currency), currency === "KHR" ? `${n}r` : String(n / 100)];
+				});
+			buttons.push(["Cancel", "cancel"]);
+			const hint = buttons.length > 1 ? "Tap an amount, or type a new one." : "Type the amount, for example 2 or 8000r.";
+			return { text: `${CATEGORY_EMOJI[data.category as keyof typeof CATEGORY_EMOJI]} ${data.label}: how much?
+${hint} You can add a name too: noodles 8000r`, buttons };
+		}
 		case "payday:salary":
 			return {
 				text: `💰 Payday! A new month starts today.\n\nWhat is your salary this month? Send an amount, or tap Same.`,
@@ -202,6 +220,16 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 			const r = readCents(text, true);
 			if (!r.ok) return r;
 			return { ok: true, data: { ...data, leftCents: r.cents }, next: null };
+		}
+		case "quick:amount": {
+			const line = parseLine(text);
+			if (line.ok && !line.expense.isBig) {
+				const e = line.expense;
+				return { ok: true, data: { ...data, description: e.description, amount: e.amount, currency: e.currency }, next: null };
+			}
+			const amount = parseAmount(text);
+			if (!amount.ok) return { ok: false, error: "Please send an amount, for example 2 or 8000r, or tap Cancel." };
+			return { ok: true, data: { ...data, description: String(data.label), amount: amount.amount, currency: amount.currency }, next: null };
 		}
 		case "payday:salary": {
 			if (isWord(text, SAME_WORDS)) {
@@ -255,5 +283,6 @@ export function isStep(step: string): step is Step {
 		"payday:salary",
 		"payday:goal",
 		"suggest:costs",
+		"quick:amount",
 	].includes(step);
 }

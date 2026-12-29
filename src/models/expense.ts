@@ -1,5 +1,7 @@
 export type Currency = "USD" | "KHR";
 
+export type Category = "food" | "drinks" | "transport" | "shopping" | "bills" | "other";
+
 export interface NewExpense {
 	localDate: string;
 	createdAt: string;
@@ -9,6 +11,7 @@ export interface NewExpense {
 	rielPerDollar: number;
 	usdCents: number;
 	isBig: boolean;
+	category: Category;
 }
 
 export interface Expense extends NewExpense {

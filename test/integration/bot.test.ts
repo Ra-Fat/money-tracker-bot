@@ -223,7 +223,7 @@ describe("commands", () => {
 		await setUp();
 		await send("lunch 4000r");
 		await send("/today");
-		expect(lastText()).toContain("• lunch — 4,000៛ ($1.00)");
+		expect(lastText()).toContain("🍚 lunch — 4,000៛ ($1.00)");
 		await send("/month");
 		expect(lastText()).toContain("(money you had left)");
 		await send("/limit 12");
@@ -414,5 +414,61 @@ describe("public-ready", () => {
 		const slowDowns = sent.filter((c) => String(c.body.text ?? "").includes("lot of messages")).length;
 		expect(slowDowns).toBe(1);
 		expect(lastText()).toContain("lot of messages");
+	});
+});
+
+describe("categories and quick buttons", () => {
+	it("setup ends with the category keyboard; typed expenses get a category", async () => {
+		await setUp();
+		const done = [...sent].reverse().find((c) => c.method === "sendMessage")!;
+		expect(done.body.reply_markup.keyboard.flat().map((b: any) => b.text ?? b)).toEqual(["🍚 Food", "☕ Drinks", "⛽ Transport", "🛍 Shopping", "📱 Bills", "📦 Other"]);
+		expect(done.body.reply_markup.is_persistent).toBe(true);
+		await send("coffee 1.5\nGrab home 2");
+		expect((await db.expenses.listOn("2026-12-26")).map((e) => e.category)).toEqual(["drinks", "transport"]);
+		expect(lastText()).toContain("☕ coffee — $1.50");
+	});
+
+	it("tap a category, type an amount, then the next time tap a usual amount", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(DEC_26_NOON * 1000);
+		await setUp();
+		await send("🍚 Food");
+		expect(lastText()).toContain("🍚 Food: how much?");
+		await send("8000r");
+		expect(lastText()).toContain("✅ Saved");
+		expect(lastText()).toContain("🍚 Food — 8,000៛ ($2.00)");
+
+		await send("🍚 Food");
+		const question = [...sent].reverse().find((c) => c.method === "sendMessage")!;
+		expect(question.body.reply_markup.inline_keyboard.flat().map((b: any) => b.text)).toEqual(["8,000៛", "Cancel"]);
+		await tap("conv:8000r");
+		await send("🍚 Food");
+		await send("noodles 2.5");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.map((e) => [e.category, e.description, e.originalAmount])).toEqual([
+			["food", "Food", 8000],
+			["food", "Food", 8000],
+			["food", "noodles", 250],
+		]);
+		expect(await db.conversation.get()).toBeNull();
+	});
+
+	it("a wrong amount asks again, and Cancel saves nothing", async () => {
+		await setUp();
+		await send("☕ Drinks");
+		await send("hello");
+		expect(lastText()).toContain("Please send an amount");
+		await tap("conv:cancel");
+		expect(lastText()).toBe("Cancelled.");
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+	});
+
+	it("/month shows spending by category", async () => {
+		await setUp();
+		await send("lunch 3\ncoffee 1");
+		await send("/month");
+		expect(lastText()).toContain("By category:");
+		expect(lastText()).toContain("🍚 Food: $3.00 (75%)");
+		expect(lastText()).toContain("☕ Drinks: $1.00 (25%)");
 	});
 });

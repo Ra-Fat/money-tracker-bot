@@ -4,12 +4,13 @@ import { addDays } from "../../../src/domain/dates";
 import type { Expense, Month } from "../../../src/models";
 import { textWidth, toWinAnsi } from "../../../src/lib/pdf";
 import { buildReport } from "../../../src/domain/report";
+import { guessCategory } from "../../../src/domain/categories";
 import { renderBill, verdict } from "../../../src/views/bill.view";
 
 const month: Month = { periodStart: "2026-12-25", periodEnd: "2027-01-24", budgetCents: 50000, savingsGoalCents: 10000, isFirst: false };
 let id = 0;
 function e(date: string, description: string, usdCents: number, o: Partial<Expense> = {}): Expense {
-	return { id: ++id, batchId: "b", localDate: date, createdAt: "", description, originalAmount: usdCents, currency: "USD", rielPerDollar: 4000, usdCents, isBig: false, ...o };
+	return { id: ++id, batchId: "b", localDate: date, createdAt: "", description, originalAmount: usdCents, currency: "USD", rielPerDollar: 4000, usdCents, isBig: false, category: guessCategory(description), ...o };
 }
 
 function sampleMonth(): Expense[] {
@@ -31,8 +32,8 @@ describe("buildReport", () => {
 		const r = buildReport(month, [e("2026-12-25", "lunch", 300), e("2026-12-25", "Lunch", 200), e("2026-12-26", "dinner", 1500), e("2026-12-26", "shoes", 2500, { isBig: true })], 1000, "2026-12-27");
 		expect(r.days.map((d) => d.dailyCents)).toEqual([500, 1500, 0]);
 		expect(r).toMatchObject({ dailyCents: 2000, bigCents: 2500, spentCents: 4500, daysWithinLimit: 2, daysOverLimit: 1, isComplete: false });
-		expect(r.topItems[0]).toEqual({ description: "shoes", count: 1, totalCents: 2500 });
-		expect(r.topItems.find((t) => t.description.toLowerCase() === "lunch")).toMatchObject({ count: 2, totalCents: 500 });
+		expect(r.topItems[0]).toEqual({ category: "shopping", description: "Shopping", count: 1, totalCents: 2500 });
+		expect(r.topItems.find((t) => t.category === "food")).toMatchObject({ description: "Food", count: 3, totalCents: 2000 });
 		expect(r.highestDay?.date).toBe("2026-12-26");
 		expect(r.averagePerDayCents).toBe(1500);
 	});

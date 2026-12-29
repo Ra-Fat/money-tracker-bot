@@ -1,16 +1,17 @@
+import { CATEGORY_EMOJI, CATEGORY_LABEL_EN } from "../domain/categories";
 import { daysBetween } from "../domain/dates";
 import { LEVEL_EMOJI } from "../domain/money";
 import { everyLabel, type Suggestion } from "../domain/suggest";
 import { formatAmount, usd } from "../lib/format-money";
-import type { Expense, NewExpense } from "../models";
+import type { Category, Expense, NewExpense } from "../models";
 import type { Snapshot } from "../services/ledger.service";
 
 export { formatAmount, usd };
 
-export function formatExpenseLine(e: Pick<NewExpense, "description" | "originalAmount" | "currency" | "usdCents" | "isBig">): string {
+export function formatExpenseLine(e: Pick<NewExpense, "description" | "originalAmount" | "currency" | "usdCents" | "isBig" | "category">): string {
 	const original = formatAmount(e.originalAmount, e.currency);
 	const converted = e.currency === "KHR" ? ` (${usd(e.usdCents)})` : "";
-	return `• ${e.description} — ${original}${converted}${e.isBig ? " (big)" : ""}`;
+	return `${CATEGORY_EMOJI[e.category]} ${e.description} — ${original}${converted}${e.isBig ? " (big)" : ""}`;
 }
 
 export function formatStatus(s: Snapshot): string {
@@ -46,7 +47,9 @@ export function formatErrors(errors: string[]): string {
 }
 
 export const HELP_TEXT = [
-	"Send me what you spend, one per line:",
+	"Tap a category button below, then tap or type the amount. That's it!",
+	"",
+	"Or type what you spend, one per line:",
 	"",
 	"lunch 8000r   → riel",
 	"coffee 1.5    → dollars (no currency = $)",
@@ -57,6 +60,7 @@ export const HELP_TEXT = [
 	"/today — today's expenses",
 	"/month — this month so far",
 	"/bill — this month's bill as a PDF (/bill last for last month)",
+	"/help — show this message and the category buttons",
 	"/salary 600 — change your salary",
 	"/save 100 — change your savings goal (0 = none)",
 	"/limit 12 — change your daily limit",
@@ -91,7 +95,7 @@ export function formatToday(expenses: Expense[], s: Snapshot): string {
 	return [`📅 Today, ${prettyDate(s.date)}`, ...list, "", formatStatus(s)].join("\n");
 }
 
-export function formatMonth(s: Snapshot): string {
+export function formatMonth(s: Snapshot, byCategory: { category: Category; cents: number }[] = []): string {
 	const { month, numbers } = s;
 	const totalDays = daysBetween(month.periodStart, month.periodEnd);
 	const dayNumber = totalDays - s.daysLeft + 1;
@@ -107,6 +111,14 @@ export function formatMonth(s: Snapshot): string {
 		`  • daily: ${usd(s.monthSpentCents - s.monthBigCents)}`,
 		`  • big: ${usd(s.monthBigCents)}`,
 	];
+	if (byCategory.length > 0) {
+		lines.push("", "By category:");
+		for (const c of byCategory) {
+			const share = s.monthSpentCents > 0 ? Math.round((c.cents / s.monthSpentCents) * 100) : 0;
+			lines.push(`${CATEGORY_EMOJI[c.category]} ${CATEGORY_LABEL_EN[c.category]}: ${usd(c.cents)} (${share}%)`);
+		}
+		lines.push("");
+	}
 	if (numbers.overByCents > 0) {
 		lines.push(`⚠️ ${usd(numbers.overByCents)} over your money to spend. It comes out of your savings.`);
 	} else {

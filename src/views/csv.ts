@@ -1,6 +1,6 @@
 import type { Expense } from "../models";
 
-const HEADER = ["date", "description", "amount", "currency", "riel_per_dollar", "usd", "big"];
+const HEADER = ["date", "category", "description", "amount", "currency", "riel_per_dollar", "usd", "big"];
 
 function cell(value: string | number): string {
 	let text = String(value);
@@ -11,6 +11,7 @@ function cell(value: string | number): string {
 export function expensesToCsv(expenses: Expense[]): string {
 	const rows = expenses.map((e) => [
 		e.localDate,
+		e.category,
 		e.description,
 		e.currency === "USD" ? (e.originalAmount / 100).toFixed(2) : e.originalAmount,
 		e.currency,

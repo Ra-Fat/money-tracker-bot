@@ -15,7 +15,9 @@ export function registerReportController(bot: Bot<BotContext>): void {
 	bot.command("month", async (ctx) => {
 		const settings = await requireSettings(ctx);
 		if (!settings) return;
-		return ctx.reply(formatMonth(await ctx.services.ledger.snapshot(settings, todayOf(ctx))));
+		const snapshot = await ctx.services.ledger.snapshot(settings, todayOf(ctx));
+		const byCategory = await ctx.services.expenses.totalsByCategory(snapshot.month.periodStart, snapshot.month.periodEnd);
+		return ctx.reply(formatMonth(snapshot, byCategory));
 	});
 
 	bot.command("bill", async (ctx) => {

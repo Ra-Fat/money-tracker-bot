@@ -1,16 +1,20 @@
 import type { Bot } from "grammy";
 import { HELP_TEXT, PRIVACY_TEXT, usd } from "../../views/messages";
 import { ask } from "../ask";
-import { type BotContext, plural, todayOf } from "../context";
+import { actionTime, type BotContext, plural, requireSettings, todayOf } from "../context";
 import { answer, isSetupStep, isStep, ordinal, type Data, type Step } from "../conversation";
-import { applySuggestionKeyboard } from "../keyboards";
+import { applySuggestionKeyboard, categoryKeyboard, undoKeyboard } from "../keyboards";
+import { formatSavedReply } from "../../views/messages";
+import type { Category, Currency } from "../../models";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
 	bot.command("start", async (ctx) => {
-		if (await ctx.services.settings.get()) return ctx.reply(HELP_TEXT);
+		if (await ctx.services.settings.get()) return ctx.reply(HELP_TEXT, { reply_markup: categoryKeyboard() });
 		await ctx.reply(`👋 Welcome! I help you track what you spend, in dollars and riel.\n\n${PRIVACY_TEXT}`);
 		return startSetup(ctx);
 	});
+
+	bot.command("help", (ctx) => ctx.reply(HELP_TEXT, { reply_markup: categoryKeyboard() }));
 
 	bot.command("privacy", (ctx) => ctx.reply(PRIVACY_TEXT));
 
@@ -60,6 +64,7 @@ export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text
 	await ctx.services.conversation.clear();
 	if (isSetupStep(step)) await finishSetup(ctx, result.data, today);
 	else if (step === "suggest:costs") await finishSuggest(ctx, result.data);
+	else if (step === "quick:amount") await finishQuick(ctx, result.data, today);
 	else await finishPayday(ctx, result.data, today);
 }
 
@@ -86,9 +91,22 @@ async function finishSetup(ctx: BotContext, data: Data, today: string): Promise<
 			`Daily limit: ${usd(settings.dailyLimitCents)}`,
 			fromLeft ? until : `${until} (${usd(settings.dailyLimitCents)} × ${plural(daysLeft, "day")})`,
 			"",
-			"Now just send what you spend, for example: lunch 8000r",
+			"Now tap a category below to log what you spend, or just type it, for example: lunch 8000r",
 		].join("\n"),
+		{ reply_markup: categoryKeyboard() },
 	);
+}
+
+async function finishQuick(ctx: BotContext, data: Data, today: string): Promise<void> {
+	const settings = await requireSettings(ctx);
+	if (!settings) return;
+	const result = await ctx.services.expenses.save(
+		[{ description: String(data.description), amount: Number(data.amount), currency: data.currency as Currency, isBig: false, category: data.category as Category }],
+		settings,
+		today,
+		actionTime(ctx),
+	);
+	await ctx.reply(formatSavedReply(result.rows, result.snapshot), { reply_markup: undoKeyboard(result.batchId) });
 }
 
 async function finishSuggest(ctx: BotContext, data: Data): Promise<void> {

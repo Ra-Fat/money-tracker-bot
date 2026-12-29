@@ -1,4 +1,4 @@
-import type { Currency } from "../models";
+import type { Category, Currency } from "../models";
 
 export type { Currency };
 
@@ -9,6 +9,8 @@ export interface ParsedExpense {
 	currency: Currency;
 
 	isBig: boolean;
+
+	category?: Category;
 }
 
 export type ParseResult = { ok: true; expense: ParsedExpense } | { ok: false; error: string };

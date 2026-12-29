@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from "./dates";
-import type { Expense, Month } from "../models";
+import type { Category, Expense, Month } from "../models";
+import { CATEGORY_LABEL_EN } from "./categories";
 import { monthNumbers, type MonthNumbers } from "./money";
 
 export interface DayTotal {
@@ -9,6 +10,7 @@ export interface DayTotal {
 }
 
 export interface TopItem {
+	category: Category;
 	description: string;
 	count: number;
 	totalCents: number;
@@ -54,8 +56,8 @@ export function buildReport(month: Month, expenses: Expense[], dailyLimitCents: 
 
 	const groups = new Map<string, TopItem>();
 	for (const e of expenses) {
-		const key = e.description.trim().toLowerCase();
-		const g = groups.get(key) ?? { description: e.description.trim(), count: 0, totalCents: 0 };
+		const key = e.category;
+		const g = groups.get(key) ?? { category: e.category, description: CATEGORY_LABEL_EN[e.category], count: 0, totalCents: 0 };
 		g.count++;
 		g.totalCents += e.usdCents;
 		groups.set(key, g);

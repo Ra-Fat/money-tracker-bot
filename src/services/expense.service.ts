@@ -1,7 +1,8 @@
 import type { Database } from "../db/database";
+import { guessCategory } from "../domain/categories";
 import { toUsdCents } from "../domain/money";
 import { parseMessage, type ParsedExpense } from "../domain/parse";
-import type { Expense, NewExpense, Settings } from "../models";
+import type { Category, Currency, Expense, NewExpense, Settings } from "../models";
 import type { LedgerService, Snapshot } from "./ledger.service";
 
 export type LogResult =
@@ -18,6 +19,7 @@ export function toNewExpenses(parsed: ParsedExpense[], settings: Settings, local
 		rielPerDollar: settings.rielPerDollar,
 		usdCents: toUsdCents(p.amount, p.currency, settings.rielPerDollar),
 		isBig: p.isBig,
+		category: p.category ?? guessCategory(p.description),
 	}));
 }
 
@@ -30,10 +32,22 @@ export class ExpenseService {
 	async log(text: string, settings: Settings, today: string, sentAt: Date): Promise<LogResult> {
 		const parsed = parseMessage(text);
 		if (!parsed.ok) return { ok: false, errors: parsed.errors };
-		const rows = toNewExpenses(parsed.expenses, settings, today, sentAt.toISOString());
+		return this.save(parsed.expenses, settings, today, sentAt);
+	}
+
+	async save(parsed: ParsedExpense[], settings: Settings, today: string, sentAt: Date): Promise<LogResult & { ok: true }> {
+		const rows = toNewExpenses(parsed, settings, today, sentAt.toISOString());
 		const batchId = crypto.randomUUID();
 		await this.db.expenses.insertBatch(rows, batchId);
 		return { ok: true, rows, batchId, snapshot: await this.ledger.snapshot(settings, today) };
+	}
+
+	frequentAmounts(category: Category, limit = 4): Promise<{ amount: number; currency: Currency }[]> {
+		return this.db.expenses.frequentAmounts(category, limit);
+	}
+
+	totalsByCategory(start: string, end: string): Promise<{ category: Category; cents: number }[]> {
+		return this.db.expenses.totalsByCategoryBetween(start, end);
 	}
 
 	async undo(batchId: string, today: string): Promise<{ removed: number; snapshot: Snapshot | null }> {

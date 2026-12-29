@@ -58,7 +58,7 @@ const BLUE: RGB = [0.04, 0.31, 0.54];
 
 const LEFT = 48;
 const RIGHT = A4.width - 48;
-const TOP_ITEMS = 5;
+const TOP_ITEMS = 6;
 
 export function renderBill(r: Report): Uint8Array {
 	const pdf = new Pdf();

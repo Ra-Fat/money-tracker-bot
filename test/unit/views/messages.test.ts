@@ -41,11 +41,11 @@ function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
 
 describe("formatExpenseLine", () => {
 	it("shows riel with its dollar value, and marks big ones", () => {
-		expect(formatExpenseLine({ description: "lunch", originalAmount: 8000, currency: "KHR", usdCents: 200, isBig: false })).toBe(
-			"• lunch — 8,000៛ ($2.00)",
+		expect(formatExpenseLine({ description: "lunch", originalAmount: 8000, currency: "KHR", usdCents: 200, isBig: false, category: "food" })).toBe(
+			"🍚 lunch — 8,000៛ ($2.00)",
 		);
-		expect(formatExpenseLine({ description: "shoes", originalAmount: 2500, currency: "USD", usdCents: 2500, isBig: true })).toBe(
-			"• shoes — $25.00 (big)",
+		expect(formatExpenseLine({ description: "shoes", originalAmount: 2500, currency: "USD", usdCents: 2500, isBig: true, category: "shopping" })).toBe(
+			"🛍 shoes — $25.00 (big)",
 		);
 	});
 });
@@ -103,10 +103,10 @@ describe("formatToday", () => {
 
 	it("lists today's expenses", () => {
 		const text = formatToday(
-			[{ id: 1, batchId: "b", localDate: "2026-12-26", createdAt: "", description: "lunch", originalAmount: 8000, currency: "KHR", rielPerDollar: 4000, usdCents: 200, isBig: false }],
+			[{ id: 1, batchId: "b", localDate: "2026-12-26", createdAt: "", description: "lunch", originalAmount: 8000, currency: "KHR", rielPerDollar: 4000, usdCents: 200, isBig: false, category: "food" }],
 			snapshot(),
 		);
-		expect(text.split("\n").slice(0, 2)).toEqual(["📅 Today, Sat, Dec 26", "• lunch — 8,000៛ ($2.00)"]);
+		expect(text.split("\n").slice(0, 2)).toEqual(["📅 Today, Sat, Dec 26", "🍚 lunch — 8,000៛ ($2.00)"]);
 	});
 });
 
