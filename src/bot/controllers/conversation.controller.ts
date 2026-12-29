@@ -1,7 +1,9 @@
 import type { Bot } from "grammy";
-import { isLang, ordinal, plural, tr } from "../../i18n";
+import { isCategory } from "../../domain/categories";
+import { parseMessage, withCurrency } from "../../domain/parse";
+import { isLang, ordinal, plural, tr, trError } from "../../i18n";
 import type { Category, Currency, Every } from "../../models";
-import { formatRecurringAdded, formatSavedReply, helpText, privacyText, startText, usd } from "../../views/messages";
+import { formatErrors, formatRecurringAdded, formatSavedReply, helpText, privacyText, startText, usd } from "../../views/messages";
 import { ask } from "../ask";
 import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
 import { answer, isRecurringStep, isSetupStep, isStep, type Data, type Step } from "../conversation";
@@ -86,6 +88,7 @@ export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text
 	if (isSetupStep(step)) await finishSetup(ctx, result.data, today);
 	else if (step === "suggest:costs") await finishSuggest(ctx, result.data);
 	else if (step === "quick:amount") await finishQuick(ctx, result.data, today);
+	else if (step === "confirm:currency") await finishCurrency(ctx, result.data, today);
 	else if (isRecurringStep(step)) await finishRecurring(ctx, result.data, today);
 	else await finishPayday(ctx, result.data, today);
 }
@@ -130,6 +133,20 @@ async function finishQuick(ctx: BotContext, data: Data, today: string): Promise<
 		today,
 		actionTime(ctx),
 	);
+	await ctx.reply(formatSavedReply(result.rows, result.snapshot, ctx.lang), { reply_markup: undoKeyboard(result.batchId, ctx.lang) });
+}
+
+async function finishCurrency(ctx: BotContext, data: Data, today: string): Promise<void> {
+	const settings = await requireSettings(ctx);
+	if (!settings) return;
+	const parsed = parseMessage(withCurrency(String(data.text), data.currency as Currency), (f) => trError(ctx.lang, f));
+	if (!parsed.ok) {
+		await ctx.reply(formatErrors(parsed.errors, ctx.lang));
+		return;
+	}
+	const category = data.category && isCategory(String(data.category)) ? (String(data.category) as Category) : undefined;
+	const expenses = category ? parsed.expenses.map((e) => ({ ...e, category })) : parsed.expenses;
+	const result = await ctx.services.expenses.save(expenses, settings, today, actionTime(ctx));
 	await ctx.reply(formatSavedReply(result.rows, result.snapshot, ctx.lang), { reply_markup: undoKeyboard(result.batchId, ctx.lang) });
 }
 

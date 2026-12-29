@@ -595,3 +595,42 @@ describe("/start for someone already set up", () => {
 		expect(lastText()).toContain("ចុចប្រភេទខាងក្រោម");
 	});
 });
+
+describe("forgot the r", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(DEC_26_NOON * 1000);
+	});
+	it("asks riel or dollars for 'lunch 8000', and saves riel when tapped", async () => {
+		await setUp();
+		sent = [];
+		await send("lunch 8000");
+		const q = sent.filter((c) => c.method === "sendMessage").at(-1)!;
+		expect(String(q.body.text)).toContain("Riel or dollars?");
+		expect(q.body.reply_markup.inline_keyboard.flat().map((b: any) => b.text)).toEqual(["8,000៛ (riel)", "$8,000.00 (dollars)", "Cancel"]);
+		expect(await db.expenses.listOn("2026-12-26")).toEqual([]);
+		await tap("conv:riel");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.map((r) => [r.description, r.originalAmount, r.currency, r.usdCents])).toEqual([["lunch", 8000, "KHR", 200]]);
+	});
+
+	it("dollars keeps $8,000; small numbers and 8000r are saved straight away", async () => {
+		await setUp();
+		await send("laptop 8000");
+		await tap("conv:usd");
+		await send("coffee 1.5");
+		await send("noodles 8000r");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.map((r) => [r.description, r.usdCents])).toEqual([["laptop", 800000], ["coffee", 150], ["noodles", 200]]);
+	});
+
+	it("after a category tap, typing 8000 asks too and keeps the category", async () => {
+		await setUp();
+		await send("🍚 Food");
+		await send("8000");
+		expect(lastText()).toContain("Riel or dollars?");
+		await tap("conv:riel");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.map((r) => [r.description, r.category, r.originalAmount, r.currency])).toEqual([["Food", "food", 8000, "KHR"]]);
+	});
+});

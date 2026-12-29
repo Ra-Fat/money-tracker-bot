@@ -136,3 +136,25 @@ export function parseMessage(text: string, translate: (f: Failure) => string = (
 	}
 	return { ok: true, expenses };
 }
+
+export const RIEL_CHECK_MIN_DOLLARS = 1000;
+
+export function maybeForgotRiel(text: string): boolean {
+	const line = toAsciiDigits(text).trim().replace(/\s+/g, " ");
+	const match = AMOUNT_AT_END.exec(line);
+	if (!match) return false;
+	const [, , dollarBefore, wholePart = "", decimals, suffix] = match;
+	if (dollarBefore || suffix || decimals !== undefined) return false;
+	return Number(wholePart.replaceAll(",", "")) >= RIEL_CHECK_MIN_DOLLARS;
+}
+
+export function linesNeedingCurrency(text: string): string[] {
+	return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "" && maybeForgotRiel(l));
+}
+
+export function withCurrency(text: string, currency: Currency): string {
+	return text
+		.split(/\r?\n/)
+		.map((l) => (maybeForgotRiel(l) ? `${l.trimEnd()}${currency === "KHR" ? "r" : "$"}` : l))
+		.join("\n");
+}

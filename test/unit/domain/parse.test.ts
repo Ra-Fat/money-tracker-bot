@@ -175,3 +175,26 @@ describe("parseAmount: answers that are only an amount", () => {
 		expect(parseAmount("0", true)).toEqual({ ok: true, amount: 0, currency: "USD" });
 	});
 });
+
+describe("forgotten riel check", () => {
+	it("flags a plain number of 1,000 or more with no currency", async () => {
+		const { maybeForgotRiel } = await import("../../../src/domain/parse");
+		expect(maybeForgotRiel("lunch 8000")).toBe(true);
+		expect(maybeForgotRiel("lunch 8,000")).toBe(true);
+		expect(maybeForgotRiel("8000")).toBe(true);
+		expect(maybeForgotRiel("lunch 8000r")).toBe(false);
+		expect(maybeForgotRiel("laptop $1200")).toBe(false);
+		expect(maybeForgotRiel("laptop 1200$")).toBe(false);
+		expect(maybeForgotRiel("coffee 1.5")).toBe(false);
+		expect(maybeForgotRiel("shoes 25")).toBe(false);
+		expect(maybeForgotRiel("bag 999.50")).toBe(false);
+	});
+
+	it("adds r or $ only to the lines that need it", async () => {
+		const { withCurrency, linesNeedingCurrency } = await import("../../../src/domain/parse");
+		const text = "lunch 8000\ncoffee 1.5\nfuel 10000";
+		expect(linesNeedingCurrency(text)).toEqual(["lunch 8000", "fuel 10000"]);
+		expect(withCurrency(text, "KHR")).toBe("lunch 8000r\ncoffee 1.5\nfuel 10000r");
+		expect(withCurrency(text, "USD")).toBe("lunch 8000$\ncoffee 1.5\nfuel 10000$");
+	});
+});

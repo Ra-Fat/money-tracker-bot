@@ -3,6 +3,7 @@ import { tr, trError } from "../../i18n";
 import { categoryLabel, formatErrors, formatSavedReply, formatUndone } from "../../views/messages";
 import { ask } from "../ask";
 import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
+import { linesNeedingCurrency, parseMessage } from "../../domain/parse";
 import { isRecurringStep, isSetupStep, isStep, looksLikeAnswer, type Data } from "../conversation";
 import { categoryFromButton, undoKeyboard } from "../keyboards";
 import { handleAnswer } from "./conversation.controller";
@@ -29,7 +30,7 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 
 		const conv = await ctx.services.conversation.current();
 		if (conv && isStep(conv.step)) {
-			const everyMessageIsAnswer = isSetupStep(conv.step) || conv.step === "suggest:costs" || conv.step === "quick:amount" || isRecurringStep(conv.step);
+			const everyMessageIsAnswer = isSetupStep(conv.step) || conv.step === "suggest:costs" || conv.step === "quick:amount" || conv.step === "confirm:currency" || isRecurringStep(conv.step);
 			if (everyMessageIsAnswer || looksLikeAnswer(text)) {
 				return handleAnswer(ctx, conv.step, conv.data as Data, text);
 			}
@@ -37,6 +38,9 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 
 		const settings = await requireSettings(ctx);
 		if (!settings) return;
+		if (linesNeedingCurrency(text).length > 0 && parseMessage(text).ok) {
+			return ask(ctx.api, ctx.chat.id, ctx.services, "confirm:currency", { text }, todayOf(ctx), L);
+		}
 		const result = await ctx.services.expenses.log(text, settings, todayOf(ctx), actionTime(ctx), (f) => trError(L, f));
 		if (!result.ok) return ctx.reply(formatErrors(result.errors, L));
 

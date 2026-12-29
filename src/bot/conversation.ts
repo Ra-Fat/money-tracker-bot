@@ -2,7 +2,7 @@ import { DEFAULT_RIEL_PER_DOLLAR } from "../config/constants";
 import { CATEGORIES, CATEGORY_EMOJI, guessCategory, isCategory } from "../domain/categories";
 import { addDays, periodFor } from "../domain/dates";
 import { toUsdCents } from "../domain/money";
-import { parseAmount, parseLine } from "../domain/parse";
+import { linesNeedingCurrency, maybeForgotRiel, parseAmount, parseLine } from "../domain/parse";
 import { monthlyFromEvery, suggest, type Cost } from "../domain/suggest";
 import { ordinal as ordinalIn, tr, trError, WEEKDAY_NAMES, type Lang } from "../i18n";
 import { formatAmount } from "../lib/format-money";
@@ -85,7 +85,8 @@ export type Step =
 	| "quick:amount"
 	| "recurring:what"
 	| "recurring:amount"
-	| "recurring:when";
+	| "recurring:when"
+	| "confirm:currency";
 
 export type Data = Record<string, number | string>;
 
@@ -194,6 +195,19 @@ export function question(step: Step, data: Data, today: string, L: Lang = "en"):
 				],
 			};
 		}
+		case "confirm:currency": {
+			const lines = linesNeedingCurrency(String(data.text));
+			const buttons: [string, string][] = [];
+			if (lines.length === 1) {
+				const parsed = parseLine(String(lines[0]));
+				const whole = parsed.ok ? parsed.expense.amount / 100 : 0;
+				buttons.push([tr(L, "{0} (riel)", formatAmount(whole, "KHR")), "riel"], [tr(L, "{0} (dollars)", formatAmount(whole * 100, "USD")), "usd"]);
+			} else {
+				buttons.push([tr(L, "All riel (add r)"), "riel"], [tr(L, "All dollars"), "usd"]);
+			}
+			buttons.push([tr(L, "Cancel"), "cancel"]);
+			return { text: `${tr(L, "🤔 Riel or dollars? You didn't add r or $:")}\n\n${lines.join("\n")}\n\n${tr(L, "Next time: add r for riel, like 8000r.")}`, buttons };
+		}
 		case "payday:salary":
 			return {
 				text: tr(L, "💰 Payday! A new month starts today.\n\nWhat is your salary this month? Send an amount, or tap Same."),
@@ -244,7 +258,18 @@ export function answer(step: Step, data: Data, text: string, L: Lang = "en"): An
 			if (!r.ok) return r;
 			return { ok: true, data: { ...data, leftCents: r.cents }, next: null };
 		}
+		case "confirm:currency": {
+			const word = text.trim().toLowerCase();
+			if (["riel", "r", "៛", "រៀល"].includes(word)) return { ok: true, data: { ...data, currency: "KHR" }, next: null };
+			if (["usd", "$", "dollar", "dollars", "ដុល្លារ"].includes(word)) return { ok: true, data: { ...data, currency: "USD" }, next: null };
+			return { ok: false, error: tr(L, "Tap Riel or Dollars, or Cancel.") };
+		}
 		case "quick:amount": {
+			if (maybeForgotRiel(text)) {
+				const line = parseLine(text);
+				const typed = line.ok ? text.trim() : `${String(data.label)} ${text.trim()}`;
+				return { ok: true, data: { text: typed, category: String(data.category) }, next: "confirm:currency" };
+			}
 			const line = parseLine(text);
 			if (line.ok && !line.expense.isBig) {
 				const e = line.expense;
@@ -347,6 +372,7 @@ export function isStep(step: string): step is Step {
 		"recurring:what",
 		"recurring:amount",
 		"recurring:when",
+		"confirm:currency",
 	].includes(step);
 }
 
