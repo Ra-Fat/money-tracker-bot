@@ -1,40 +1,55 @@
 import type { Bot } from "grammy";
-import { HELP_TEXT, PRIVACY_TEXT, usd } from "../../views/messages";
+import { isLang, ordinal, plural, tr } from "../../i18n";
+import type { Category, Currency, Every } from "../../models";
+import { formatRecurringAdded, formatSavedReply, helpText, privacyText, usd } from "../../views/messages";
 import { ask } from "../ask";
-import { actionTime, type BotContext, plural, requireSettings, todayOf } from "../context";
-import { answer, isRecurringStep, isSetupStep, isStep, ordinal, type Data, type Step } from "../conversation";
-import { applySuggestionKeyboard, categoryKeyboard, undoKeyboard } from "../keyboards";
-import { formatRecurringAdded, formatSavedReply } from "../../views/messages";
-import type { Every } from "../../models";
-import type { Category, Currency } from "../../models";
+import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
+import { answer, isRecurringStep, isSetupStep, isStep, type Data, type Step } from "../conversation";
+import { applySuggestionKeyboard, categoryKeyboard, languageKeyboard, undoKeyboard } from "../keyboards";
+
+const CHOOSE_LANGUAGE = "🌐 សូមជ្រើសរើសភាសា / Choose your language";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
 	bot.command("start", async (ctx) => {
-		if (await ctx.services.settings.get()) return ctx.reply(HELP_TEXT, { reply_markup: categoryKeyboard() });
-		await ctx.reply(`👋 Welcome! I help you track what you spend, in dollars and riel.\n\n${PRIVACY_TEXT}`);
-		return startSetup(ctx);
+		if (await ctx.services.settings.get()) return ctx.reply(helpText(ctx.lang), { reply_markup: categoryKeyboard(ctx.lang) });
+		if (!(await ctx.services.preferences.language())) return ctx.reply(CHOOSE_LANGUAGE, { reply_markup: languageKeyboard() });
+		return welcome(ctx);
 	});
 
-	bot.command("help", (ctx) => ctx.reply(HELP_TEXT, { reply_markup: categoryKeyboard() }));
+	bot.command("language", (ctx) => ctx.reply(CHOOSE_LANGUAGE, { reply_markup: languageKeyboard() }));
 
-	bot.command("privacy", (ctx) => ctx.reply(PRIVACY_TEXT));
+	bot.callbackQuery(/^lang:(en|km)$/, async (ctx) => {
+		const lang = ctx.match[1];
+		if (!isLang(lang)) return;
+		await ctx.services.preferences.setLanguage(lang);
+		ctx.lang = lang;
+		await ctx.answerCallbackQuery();
+		await ctx.editMessageText(tr(lang, "✅ Language: English"));
+		if (await ctx.services.settings.get()) return ctx.reply(helpText(lang), { reply_markup: categoryKeyboard(lang) });
+		if (await ctx.services.conversation.current()) return;
+		return welcome(ctx);
+	});
+
+	bot.command("help", (ctx) => ctx.reply(helpText(ctx.lang), { reply_markup: categoryKeyboard(ctx.lang) }));
+
+	bot.command("privacy", (ctx) => ctx.reply(privacyText(ctx.lang)));
 
 	bot.command("setup", (ctx) => startSetup(ctx));
 
 	bot.command("cancel", async (ctx) => {
 		const conv = await ctx.services.conversation.current();
-		if (!conv) return ctx.reply("There's nothing to cancel.");
+		if (!conv) return ctx.reply(tr(ctx.lang, "There's nothing to cancel."));
 		if (isSetupStep(conv.step) && !(await ctx.services.settings.get())) {
-			return ctx.reply("Setup has to be finished before the bot can work. Send /start to begin again.");
+			return ctx.reply(tr(ctx.lang, "Setup has to be finished before the bot can work. Send /start to begin again."));
 		}
 		await ctx.services.conversation.clear();
-		return ctx.reply("Cancelled.");
+		return ctx.reply(tr(ctx.lang, "Cancelled."));
 	});
 
 	bot.callbackQuery(/^conv:(.+)$/, async (ctx) => {
 		const conv = await ctx.services.conversation.current();
 		if (!conv || !isStep(conv.step)) {
-			return ctx.answerCallbackQuery({ text: "That question is already answered." });
+			return ctx.answerCallbackQuery({ text: tr(ctx.lang, "That question is already answered.") });
 		}
 		await ctx.answerCallbackQuery();
 		await ctx.editMessageReplyMarkup();
@@ -42,24 +57,29 @@ export function registerConversationController(bot: Bot<BotContext>): void {
 	});
 }
 
+async function welcome(ctx: BotContext): Promise<void> {
+	await ctx.reply(`${tr(ctx.lang, "👋 Welcome! I help you track what you spend, in dollars and riel.")}\n\n${privacyText(ctx.lang)}`);
+	await startSetup(ctx);
+}
+
 function startSetup(ctx: BotContext): Promise<void> {
-	return ask(ctx.api, ctx.chat!.id, ctx.services, "setup:salary", {}, todayOf(ctx));
+	return ask(ctx.api, ctx.chat!.id, ctx.services, "setup:salary", {}, todayOf(ctx), ctx.lang);
 }
 
 export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text: string): Promise<void> {
 	const today = todayOf(ctx);
 	if (text.trim().toLowerCase() === "cancel" && !isSetupStep(step)) {
 		await ctx.services.conversation.clear();
-		await ctx.reply("Cancelled.");
+		await ctx.reply(tr(ctx.lang, "Cancelled."));
 		return;
 	}
-	const result = answer(step, data, text);
+	const result = answer(step, data, text, ctx.lang);
 	if (!result.ok) {
 		await ctx.reply(`❌ ${result.error}`);
 		return;
 	}
 	if (result.next) {
-		await ask(ctx.api, ctx.chat!.id, ctx.services, result.next, result.data, today);
+		await ask(ctx.api, ctx.chat!.id, ctx.services, result.next, result.data, today, ctx.lang);
 		return;
 	}
 	await ctx.services.conversation.clear();
@@ -71,6 +91,7 @@ export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text
 }
 
 async function finishSetup(ctx: BotContext, data: Data, today: string): Promise<void> {
+	const L = ctx.lang;
 	const fromLeft = data.leftCents !== undefined;
 	const { settings, firstMonth, daysLeft } = await ctx.services.settings.completeSetup(
 		{
@@ -82,20 +103,21 @@ async function finishSetup(ctx: BotContext, data: Data, today: string): Promise<
 		},
 		today,
 	);
-	const until = `Until ${firstMonth.periodEnd}: ${usd(firstMonth.budgetCents)} to spend`;
+	if (!(await ctx.services.preferences.language())) await ctx.services.preferences.setLanguage(L);
+	const until = tr(L, "Until {0}: {1} to spend", firstMonth.periodEnd, usd(firstMonth.budgetCents));
 	await ctx.reply(
 		[
-			"✅ All set!",
-			`Salary: ${usd(settings.salaryCents)} · payday: the ${ordinal(settings.payday)}`,
+			tr(L, "✅ All set!"),
+			tr(L, "Salary: {0} · payday: the {1}", usd(settings.salaryCents), ordinal(settings.payday, L)),
 			settings.savingsGoalCents > 0
-				? `Savings goal: ${usd(settings.savingsGoalCents)} a month (from your next payday)`
-				: "Savings goal: none",
-			`Daily limit: ${usd(settings.dailyLimitCents)}`,
-			fromLeft ? until : `${until} (${usd(settings.dailyLimitCents)} × ${plural(daysLeft, "day")})`,
+				? tr(L, "Savings goal: {0} a month (from your next payday)", usd(settings.savingsGoalCents))
+				: tr(L, "Savings goal: none"),
+			tr(L, "Daily limit: {0}", usd(settings.dailyLimitCents)),
+			fromLeft ? until : `${until} (${usd(settings.dailyLimitCents)} × ${plural(daysLeft, "day", L)})`,
 			"",
-			"Now tap a category below to log what you spend, or just type it, for example: lunch 8000r",
+			tr(L, "Now tap a category below to log what you spend, or just type it, for example: lunch 8000r"),
 		].join("\n"),
-		{ reply_markup: categoryKeyboard() },
+		{ reply_markup: categoryKeyboard(L) },
 	);
 }
 
@@ -108,7 +130,7 @@ async function finishQuick(ctx: BotContext, data: Data, today: string): Promise<
 		today,
 		actionTime(ctx),
 	);
-	await ctx.reply(formatSavedReply(result.rows, result.snapshot), { reply_markup: undoKeyboard(result.batchId) });
+	await ctx.reply(formatSavedReply(result.rows, result.snapshot, ctx.lang), { reply_markup: undoKeyboard(result.batchId, ctx.lang) });
 }
 
 async function finishRecurring(ctx: BotContext, data: Data, today: string): Promise<void> {
@@ -121,15 +143,15 @@ async function finishRecurring(ctx: BotContext, data: Data, today: string): Prom
 		day: Number(data.day),
 	});
 	if (!added) {
-		await ctx.reply("You already have 20 regular costs. Remove one with /recurring first.");
+		await ctx.reply(tr(ctx.lang, "You already have 20 regular costs. Remove one with /recurring first."));
 		return;
 	}
-	await ctx.reply(formatRecurringAdded(added, today));
+	await ctx.reply(formatRecurringAdded(added, today, ctx.lang));
 }
 
 async function finishSuggest(ctx: BotContext, data: Data): Promise<void> {
 	await ctx.reply(String(data.suggestionText), {
-		reply_markup: applySuggestionKeyboard(Number(data.suggestedGoalCents), Number(data.suggestedLimitCents)),
+		reply_markup: applySuggestionKeyboard(Number(data.suggestedGoalCents), Number(data.suggestedLimitCents), ctx.lang),
 	});
 }
 
@@ -139,6 +161,6 @@ async function finishPayday(ctx: BotContext, data: Data, today: string): Promise
 	const saved = await ctx.services.settings.applyPaydayAnswers(salaryCents, savingsGoalCents, String(data.periodStart), today);
 	if (!saved) return;
 	await ctx.reply(
-		`✅ This month: salary ${usd(salaryCents)}, saving ${usd(savingsGoalCents)} → ${usd(salaryCents - savingsGoalCents)} to spend.`,
+		tr(ctx.lang, "✅ This month: salary {0}, saving {1} → {2} to spend.", usd(salaryCents), usd(savingsGoalCents), usd(salaryCents - savingsGoalCents)),
 	);
 }

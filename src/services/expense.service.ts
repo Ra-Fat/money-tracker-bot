@@ -3,6 +3,7 @@ import { guessCategory } from "../domain/categories";
 import { toUsdCents } from "../domain/money";
 import { parseMessage, type ParsedExpense } from "../domain/parse";
 import type { Category, Currency, Expense, NewExpense, Settings } from "../models";
+import type { Failure } from "../lib/message";
 import type { LedgerService, Snapshot } from "./ledger.service";
 
 export type LogResult =
@@ -29,8 +30,8 @@ export class ExpenseService {
 		private readonly ledger: LedgerService,
 	) {}
 
-	async log(text: string, settings: Settings, today: string, sentAt: Date): Promise<LogResult> {
-		const parsed = parseMessage(text);
+	async log(text: string, settings: Settings, today: string, sentAt: Date, translate?: (f: Failure) => string): Promise<LogResult> {
+		const parsed = parseMessage(text, translate);
 		if (!parsed.ok) return { ok: false, errors: parsed.errors };
 		return this.save(parsed.expenses, settings, today, sentAt);
 	}

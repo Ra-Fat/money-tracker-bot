@@ -6,6 +6,6 @@ await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
 beforeEach(async () => {
 	await env.DB.batch(
-		["expenses", "no_spend_days", "months", "settings", "conversation", "job_runs", "recurring"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
+		["expenses", "no_spend_days", "months", "settings", "conversation", "job_runs", "recurring", "preferences"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)),
 	);
 });

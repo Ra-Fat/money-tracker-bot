@@ -1,3 +1,4 @@
+import { fail, type Failure } from "../lib/message";
 import type { Category, Currency } from "../models";
 
 export type { Currency };
@@ -13,13 +14,13 @@ export interface ParsedExpense {
 	category?: Category;
 }
 
-export type ParseResult = { ok: true; expense: ParsedExpense } | { ok: false; error: string };
+export type ParseResult = { ok: true; expense: ParsedExpense } | Failure;
 
 const MAX_AMOUNT = 10_000_000_000;
 
-const AMOUNT_AT_END = /^(.*?)\s*(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛)?$/iu;
+const AMOUNT_AT_END = /^(.*?)\s*(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛|រៀល)?$/iu;
 
-type AmountResult = { ok: true; amount: number; currency: Currency } | { ok: false; error: string };
+type AmountResult = { ok: true; amount: number; currency: Currency } | Failure;
 
 function readAmount(
 	line: string,
@@ -31,7 +32,7 @@ function readAmount(
 ): AmountResult {
 	const isRiel = suffix !== undefined && suffix !== "$";
 	if (isRiel && dollarBefore) {
-		return { ok: false, error: `"${line}" has both $ and riel. Use one.` };
+		return fail('"{0}" has both $ and riel. Use one.', line);
 	}
 	const currency: Currency = isRiel ? "KHR" : "USD";
 
@@ -39,32 +40,36 @@ function readAmount(
 	let amount: number;
 	if (currency === "KHR") {
 		if (decimals !== undefined) {
-			return { ok: false, error: `Riel has no decimals: "${line}". Example: lunch 8000r` };
+			return fail('Riel has no decimals: "{0}". Example: lunch 8000r', line);
 		}
 		amount = whole;
 	} else {
 		if (decimals !== undefined && decimals.length > 2) {
-			return { ok: false, error: `Dollars can have at most 2 decimals: "${line}"` };
+			return fail('Dollars can have at most 2 decimals: "{0}"', line);
 		}
 		const cents = Number((decimals ?? "").padEnd(2, "0"));
 		amount = whole * 100 + cents;
 	}
 
 	if (amount < 0 || (amount === 0 && !allowZero)) {
-		return { ok: false, error: `The amount must be more than 0: "${line}"` };
+		return fail('The amount must be more than 0: "{0}"', line);
 	}
 	if (amount > MAX_AMOUNT) {
-		return { ok: false, error: `That amount looks too large: "${line}"` };
+		return fail('That amount looks too large: "{0}"', line);
 	}
 	return { ok: true, amount, currency };
 }
 
+export function toAsciiDigits(text: string): string {
+	return text.replace(/[០-៩]/g, (d) => String(d.charCodeAt(0) - 0x17e0));
+}
+
 export function parseLine(text: string): ParseResult {
-	const line = text.trim().replace(/\s+/g, " ");
+	const line = toAsciiDigits(text).trim().replace(/\s+/g, " ");
 
 	const match = AMOUNT_AT_END.exec(line);
 	if (!match) {
-		return { ok: false, error: `No amount found in "${line}". Example: lunch 8000r or coffee 1.5` };
+		return fail('No amount found in "{0}". Example: lunch 8000r or coffee 1.5', line);
 	}
 	const [, rawDescription = "", dollarBefore, wholePart = "", decimals, suffix] = match;
 
@@ -77,21 +82,21 @@ export function parseLine(text: string): ParseResult {
 
 	const description = words.join(" ");
 	if (description === "") {
-		return { ok: false, error: `What was "${line}" for? Example: lunch 8000r` };
+		return fail('What was "{0}" for? Example: lunch 8000r', line);
 	}
 
 	return { ok: true, expense: { description, amount: read.amount, currency: read.currency, isBig } };
 }
 
-const AMOUNT_ONLY = /^(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛)?$/iu;
+const AMOUNT_ONLY = /^(\$)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(\$|riel|r|៛|រៀល)?$/iu;
 
-export type ParseAmountResult = { ok: true; amount: number; currency: Currency } | { ok: false; error: string };
+export type ParseAmountResult = { ok: true; amount: number; currency: Currency } | Failure;
 
 export function parseAmount(text: string, allowZero = false): ParseAmountResult {
-	const line = text.trim().replace(/\s+/g, " ");
+	const line = toAsciiDigits(text).trim().replace(/\s+/g, " ");
 	const match = AMOUNT_ONLY.exec(line);
 	if (!match) {
-		return { ok: false, error: `Please send just an amount, for example 500 or 2,000,000r.` };
+		return fail("Please send just an amount, for example 500 or 2,000,000r.");
 	}
 	const [, dollarBefore, wholePart = "", decimals, suffix] = match;
 	return readAmount(line, dollarBefore, wholePart, decimals, suffix, allowZero);
@@ -101,17 +106,17 @@ export type ParseMessageResult = { ok: true; expenses: ParsedExpense[] } | { ok:
 
 const MAX_LINES = 50;
 
-export function parseMessage(text: string): ParseMessageResult {
+export function parseMessage(text: string, translate: (f: Failure) => string = (f) => f.error): ParseMessageResult {
 	const lines = text
 		.split(/\r?\n/)
 		.map((content, index) => ({ number: index + 1, content }))
 		.filter((line) => line.content.trim() !== "");
 
 	if (lines.length === 0) {
-		return { ok: false, errors: ["Send an expense, for example: lunch 8000r"] };
+		return { ok: false, errors: [translate(fail("Send an expense, for example: lunch 8000r"))] };
 	}
 	if (lines.length > MAX_LINES) {
-		return { ok: false, errors: [`Please send at most ${MAX_LINES} lines at once.`] };
+		return { ok: false, errors: [translate(fail("Please send at most {0} lines at once.", MAX_LINES))] };
 	}
 
 	const expenses: ParsedExpense[] = [];
@@ -122,7 +127,7 @@ export function parseMessage(text: string): ParseMessageResult {
 		if (result.ok) {
 			expenses.push(result.expense);
 		} else {
-			errors.push(lines.length === 1 ? result.error : `Line ${line.number}: ${result.error}`);
+			errors.push(lines.length === 1 ? translate(result) : translate(fail("Line {0}: {1}", line.number, translate(result))));
 		}
 	}
 

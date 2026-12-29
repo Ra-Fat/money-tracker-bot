@@ -63,8 +63,13 @@ async function tap(data: string, from = OWNER) {
 
 const lastText = () => [...sent].reverse().find((c) => c.method === "sendMessage" || c.method === "editMessageText")?.body.text as string;
 
-async function setUp(from = OWNER) {
+async function start(from = OWNER, lang = "en") {
 	await send("/start", from);
+	await tap(`lang:${lang}`, from);
+}
+
+async function setUp(from = OWNER) {
+	await start(from);
 	for (const answer of ["500", "25", "100", "10"]) await send(answer, from);
 }
 
@@ -84,7 +89,7 @@ describe("setup, expenses and Undo", () => {
 	});
 
 	it("the Skip button answers the savings question", async () => {
-		await send("/start");
+		await start();
 		await send("500");
 		await send("25");
 		await tap("conv:skip");
@@ -123,7 +128,7 @@ describe("setup, expenses and Undo", () => {
 
 describe("savings suggestion", () => {
 	it("setup: Help me decide -> costs -> suggested goal and limit buttons", async () => {
-		await send("/start");
+		await start();
 		await send("500");
 		await send("25");
 		await tap("conv:suggest");
@@ -391,8 +396,11 @@ describe("scheduled messages in batches", () => {
 });
 
 describe("public-ready", () => {
-	it("shows the privacy note before the first setup question, and on /privacy", async () => {
+	it("asks for a language, then shows the privacy note before the first setup question, and on /privacy", async () => {
 		await send("/start");
+		expect(lastText()).toContain("Choose your language");
+		sent = [];
+		await tap("lang:en");
 		const texts = sent.filter((c) => c.method === "sendMessage").map((c) => String(c.body.text));
 		expect(texts[0]).toContain("🔒 Privacy");
 		expect(texts[1]).toContain("1/4");
@@ -528,5 +536,39 @@ describe("recurring costs", () => {
 		await tap("conv:month");
 		await tap("clear!:reset");
 		expect(await db.recurring.list()).toEqual([]);
+	});
+});
+
+describe("Khmer language", () => {
+	it("asks in Khmer after choosing ភាសាខ្មែរ, and the Khmer buttons log expenses", async () => {
+		await send("/start");
+		await tap("lang:km");
+		expect(lastText()).toContain("1/4 តើប្រាក់ខែរបស់អ្នកប៉ុន្មាន");
+		await send("500");
+		await send("២៥");
+		await tap("conv:skip");
+		await send("4");
+		const done = sent.filter((c) => c.method === "sendMessage").at(-1)!;
+		expect(String(done.body.text)).toContain("✅ រៀបចំរួចរាល់!");
+		expect(done.body.reply_markup.keyboard.flat().map((b: any) => b.text ?? b)).toContain("🍚 អាហារ");
+
+		await send("🍚 អាហារ");
+		expect(lastText()).toContain("អាហារ៖ ប៉ុន្មាន?");
+		await send("8000r");
+		expect(lastText()).toContain("✅ បានរក្សាទុក");
+		const rows = await db.expenses.listOn("2026-12-26");
+		expect(rows.map((r) => [r.description, r.category, r.originalAmount])).toEqual([["អាហារ", "food", 8000]]);
+
+		await send("/language");
+		await tap("lang:en");
+		await send("/today");
+		expect(lastText()).toContain("📅 Today");
+	});
+
+	it("errors are in Khmer too", async () => {
+		await setUp();
+		await tap("lang:km");
+		await send("cofee");
+		expect(lastText()).toContain("រកមិនឃើញចំនួនទឹកប្រាក់");
 	});
 });

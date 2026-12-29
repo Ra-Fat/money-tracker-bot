@@ -4,6 +4,7 @@ import { ConversationService } from "./conversation.service";
 import { ExpenseService } from "./expense.service";
 import { HistoryService } from "./history.service";
 import { LedgerService } from "./ledger.service";
+import { PreferencesService } from "./preferences.service";
 import { RecurringService } from "./recurring.service";
 import { SettingsService } from "./settings.service";
 
@@ -16,6 +17,7 @@ export interface Services {
 	history: HistoryService;
 	bill: BillService;
 	recurring: RecurringService;
+	preferences: PreferencesService;
 }
 
 export function createServices(d1: D1Database, userId: number): Services {
@@ -27,6 +29,7 @@ export function createServices(d1: D1Database, userId: number): Services {
 		ledger,
 		expenses,
 		recurring: new RecurringService(db, expenses),
+		preferences: new PreferencesService(db),
 		settings: new SettingsService(db, ledger),
 		conversation: new ConversationService(db),
 		history: new HistoryService(db, ledger),

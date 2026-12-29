@@ -1,3 +1,4 @@
+import { fail, type Failure } from "../lib/message";
 import { DEFAULT_RIEL_PER_DOLLAR, RATE_MAX, RATE_MIN } from "../config/constants";
 import type { Database } from "../db/database";
 import { usd } from "../lib/format-money";
@@ -5,7 +6,7 @@ import { daysBetween, periodFor } from "../domain/dates";
 import type { Month, Settings } from "../models";
 import type { LedgerService, Snapshot } from "./ledger.service";
 
-export type ChangeResult<Extra = object> = { ok: false; error: string } | ({ ok: true; snapshot: Snapshot } & Extra);
+export type ChangeResult<Extra = object> = Failure | ({ ok: true; snapshot: Snapshot } & Extra);
 
 export interface SetupAnswers {
 	salaryCents: number;
@@ -77,7 +78,7 @@ export class SettingsService {
 	async changeSalary(settings: Settings, cents: number, today: string): Promise<ChangeResult<{ appliesNextMonth: boolean }>> {
 		const month = await this.ledger.ensureMonth(settings, today);
 		if (!month.isFirst && month.savingsGoalCents > cents) {
-			return { ok: false, error: `Your savings goal (${usd(month.savingsGoalCents)}) is more than that. Lower it first with /save.` };
+			return fail("Your savings goal ({0}) is more than that. Lower it first with /save.", usd(month.savingsGoalCents));
 		}
 		await this.db.settings.update("salaryCents", cents);
 		if (!month.isFirst) await this.db.months.save({ ...month, budgetCents: cents });
@@ -92,7 +93,7 @@ export class SettingsService {
 	async changeSavingsGoal(settings: Settings, cents: number, today: string): Promise<ChangeResult> {
 		const month = await this.ledger.ensureMonth(settings, today);
 		if (cents > month.budgetCents) {
-			return { ok: false, error: `The goal can't be more than this month's budget (${usd(month.budgetCents)}).` };
+			return fail("The goal can't be more than this month's budget ({0}).", usd(month.budgetCents));
 		}
 		await this.db.settings.update("savingsGoalCents", cents);
 		await this.db.months.save({ ...month, savingsGoalCents: cents });
@@ -104,9 +105,9 @@ export class SettingsService {
 		return { ok: true, snapshot: await this.ledger.snapshot({ ...settings, dailyLimitCents: cents }, today) };
 	}
 
-	async changeRate(rate: number): Promise<{ ok: true } | { ok: false; error: string }> {
+	async changeRate(rate: number): Promise<{ ok: true } | Failure> {
 		if (!Number.isInteger(rate) || rate < RATE_MIN || rate > RATE_MAX) {
-			return { ok: false, error: "Send the number of riel per $1, between 1,000 and 20,000. Example: /rate 4100" };
+			return fail("Send the number of riel per $1, between 1,000 and 20,000. Example: /rate 4100");
 		}
 		await this.db.settings.update("rielPerDollar", rate);
 		return { ok: true };

@@ -7,8 +7,11 @@ It runs on Cloudflare Workers with a D1 database and stays within the free plan.
 - Log expenses by message: `lunch 8000r`, `coffee 1.5`, or several lines at once
 - `big shoes 25` counts toward the month but not the daily limit
 - Each reply shows today's total, what's left, 🟢 / 🟡 / 🔴, and an Undo button
+- Category buttons (🍚 Food, ☕ Drinks, ⛽ Transport…): tap one, then tap a recent amount or type one
+- Regular costs (internet, phone…) logged automatically on the day you pay them (`/recurring`)
+- Khmer and English: chosen at `/start`, changed any time with `/language`
 - 9 PM reminder, 11:59 PM day summary, and a PDF bill at the end of each month
-- Commands: `/today` `/month` `/bill` `/export` `/suggest` `/salary` `/save` `/limit` `/rate` `/clear` `/cancel` `/setup` `/privacy`
+- Commands: `/today` `/month` `/bill` `/recurring` `/export` `/suggest` `/salary` `/save` `/limit` `/rate` `/clear` `/language` `/help` `/cancel` `/setup` `/privacy`
 
 All money is stored as whole cents. Dates use Phnom Penh time (UTC+7). A money month runs from payday to the day before the next payday.
 
@@ -29,17 +32,18 @@ src/
 │   ├── conversation.ts      The setup / payday / suggest questions (pure state machine)
 │   ├── ask.ts               Sends a question and remembers that we're waiting for it
 │   ├── context.ts           BotContext (grammY context + this person's services)
-│   └── keyboards.ts         Inline buttons (Undo, /clear menu, ...)
+│   └── keyboards.ts         Category buttons, language buttons, Undo, /clear menu, ...
 ├── services/                Use cases: ledger, expenses, settings, history, bill
 │   └── index.ts             Builds every service for ONE user
 ├── db/
 │   ├── database.ts          One user's database session: a repository per table + transactions
 │   └── repositories/        All SQL lives here; every query is limited to one user_id
 │                            (user-directory is the only cross-user one, for the jobs)
-├── domain/                  Pure business rules: money, dates, parsing, suggestion, report
+├── domain/                  Pure business rules: money, dates, parsing, categories, recurring, suggestion, report
+├── i18n/                    tr(lang, "English text") → Khmer from km.ts, or English; Khmer dates
 ├── models/                  Shared data types (Settings, Month, Expense, ...)
 ├── views/                   Message text, the PDF bill layout, the CSV export
-├── jobs/                    Every-minute scheduler + reminder, nightly, payday jobs
+├── jobs/                    Every-minute scheduler + reminder, nightly, payday, recurring jobs
 ├── lib/                     Small generic helpers (PDF writer, money formatting, rate limiter)
 └── config/constants.ts      Job times, batch sizes, default exchange rate, limits
 migrations/                  D1 schema

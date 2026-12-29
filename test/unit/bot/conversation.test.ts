@@ -71,7 +71,7 @@ describe("helpers", () => {
 	});
 
 	it("ordinal", () => {
-		expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 25, 31].map(ordinal)).toEqual([
+		expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 25, 31].map((n) => ordinal(n))).toEqual([
 			"1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "25th", "31st",
 		]);
 	});

@@ -46,7 +46,8 @@ async function runForUser(
 	try {
 		const settings = await services.settings.get();
 		if (!settings) return "done";
-		await job({ services, api, chatId: String(userId), settings, today, budget });
+		const lang = (await services.preferences.language()) ?? "en";
+		await job({ services, api, chatId: String(userId), settings, today, budget, lang });
 		return "done";
 	} catch (error) {
 		if (error instanceof DeferToNextRun) return "deferred";

@@ -1,4 +1,5 @@
 import { Bot } from "grammy";
+import { tr } from "../i18n";
 import type { BotContext } from "./context";
 import { registerConversationController } from "./controllers/conversation.controller";
 import { registerExpenseController } from "./controllers/expense.controller";
@@ -26,7 +27,7 @@ export function createBot(env: Env): Bot<BotContext> {
 	registerRecurringController(bot);
 	registerExpenseController(bot);
 
-	bot.on("message", (ctx) => ctx.reply("Please send text, for example: lunch 8000r"));
+	bot.on("message", (ctx) => ctx.reply(tr(ctx.lang, "Please send text, for example: lunch 8000r")));
 
 	return bot;
 }

@@ -1,17 +1,18 @@
 import type { Bot } from "grammy";
-import { formatErrors, formatSavedReply, formatUndone } from "../../views/messages";
+import { tr, trError } from "../../i18n";
+import { categoryLabel, formatErrors, formatSavedReply, formatUndone } from "../../views/messages";
+import { ask } from "../ask";
 import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
 import { isRecurringStep, isSetupStep, isStep, looksLikeAnswer, type Data } from "../conversation";
-import { ask } from "../ask";
 import { categoryFromButton, undoKeyboard } from "../keyboards";
-import { CATEGORY_LABEL_EN } from "../../domain/categories";
 import { handleAnswer } from "./conversation.controller";
 
 export function registerExpenseController(bot: Bot<BotContext>): void {
 	bot.on("message:text", async (ctx) => {
+		const L = ctx.lang;
 		const text = ctx.message.text;
 		if (text.startsWith("/")) {
-			return ctx.reply("I don't know that command. Send /start to see what I can do.");
+			return ctx.reply(tr(L, "I don't know that command. Send /start to see what I can do."));
 		}
 
 		const category = categoryFromButton(text);
@@ -21,9 +22,9 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 			const amounts = await ctx.services.expenses.frequentAmounts(category);
 			return ask(ctx.api, ctx.chat.id, ctx.services, "quick:amount", {
 				category,
-				label: CATEGORY_LABEL_EN[category],
+				label: categoryLabel(category, L),
 				amounts: amounts.map((a) => `${a.amount}:${a.currency}`).join("|"),
-			}, todayOf(ctx));
+			}, todayOf(ctx), L);
 		}
 
 		const conv = await ctx.services.conversation.current();
@@ -36,22 +37,22 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 
 		const settings = await requireSettings(ctx);
 		if (!settings) return;
-		const result = await ctx.services.expenses.log(text, settings, todayOf(ctx), actionTime(ctx));
-		if (!result.ok) return ctx.reply(formatErrors(result.errors));
+		const result = await ctx.services.expenses.log(text, settings, todayOf(ctx), actionTime(ctx), (f) => trError(L, f));
+		if (!result.ok) return ctx.reply(formatErrors(result.errors, L));
 
-		return ctx.reply(formatSavedReply(result.rows, result.snapshot), { reply_markup: undoKeyboard(result.batchId) });
+		return ctx.reply(formatSavedReply(result.rows, result.snapshot, L), { reply_markup: undoKeyboard(result.batchId, L) });
 	});
 
 	bot.callbackQuery(/^undo:(.+)$/, async (ctx) => {
 		const { removed, snapshot } = await ctx.services.expenses.undo(ctx.match[1] ?? "", todayOf(ctx));
-		if (removed === 0) return ctx.answerCallbackQuery({ text: "Already undone." });
-		await ctx.answerCallbackQuery({ text: "Undone." });
-		if (snapshot) return ctx.editMessageText(formatUndone(removed, snapshot));
+		if (removed === 0) return ctx.answerCallbackQuery({ text: tr(ctx.lang, "Already undone.") });
+		await ctx.answerCallbackQuery({ text: tr(ctx.lang, "Undone.") });
+		if (snapshot) return ctx.editMessageText(formatUndone(removed, snapshot, ctx.lang));
 	});
 
 	bot.callbackQuery(/^nospend:(\d{4}-\d{2}-\d{2})$/, async (ctx) => {
 		await ctx.services.expenses.markNoSpend(ctx.match[1] ?? "");
-		await ctx.answerCallbackQuery({ text: "Nice!" });
-		return ctx.editMessageText("🙌 Marked as a no-spend day. Your streak continues!");
+		await ctx.answerCallbackQuery({ text: tr(ctx.lang, "Nice!") });
+		return ctx.editMessageText(tr(ctx.lang, "🙌 Marked as a no-spend day. Your streak continues!"));
 	});
 }
