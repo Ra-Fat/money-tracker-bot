@@ -8,10 +8,11 @@ export class UserDirectoryRepository {
 			.prepare(
 				`SELECT s.user_id AS userId FROM settings s
 				 WHERE s.blocked_at IS NULL
+				   AND (? <> 'recurring' OR EXISTS (SELECT 1 FROM recurring c WHERE c.user_id = s.user_id))
 				   AND NOT EXISTS (SELECT 1 FROM job_runs r WHERE r.job = ? AND r.for_date = ? AND r.user_id = s.user_id)
 				 ORDER BY s.user_id LIMIT ?`,
 			)
-			.bind(job, forDate, limit)
+			.bind(job, job, forDate, limit)
 			.all<{ userId: number }>();
 		return results.map((r) => r.userId);
 	}

@@ -1,7 +1,7 @@
 import type { Bot } from "grammy";
 import { formatErrors, formatSavedReply, formatUndone } from "../../views/messages";
 import { actionTime, type BotContext, requireSettings, todayOf } from "../context";
-import { isSetupStep, isStep, looksLikeAnswer, type Data } from "../conversation";
+import { isRecurringStep, isSetupStep, isStep, looksLikeAnswer, type Data } from "../conversation";
 import { ask } from "../ask";
 import { categoryFromButton, undoKeyboard } from "../keyboards";
 import { CATEGORY_LABEL_EN } from "../../domain/categories";
@@ -28,7 +28,7 @@ export function registerExpenseController(bot: Bot<BotContext>): void {
 
 		const conv = await ctx.services.conversation.current();
 		if (conv && isStep(conv.step)) {
-			const everyMessageIsAnswer = isSetupStep(conv.step) || conv.step === "suggest:costs" || conv.step === "quick:amount";
+			const everyMessageIsAnswer = isSetupStep(conv.step) || conv.step === "suggest:costs" || conv.step === "quick:amount" || isRecurringStep(conv.step);
 			if (everyMessageIsAnswer || looksLikeAnswer(text)) {
 				return handleAnswer(ctx, conv.step, conv.data as Data, text);
 			}

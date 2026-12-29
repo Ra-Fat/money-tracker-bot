@@ -2,9 +2,10 @@ import type { Bot } from "grammy";
 import { HELP_TEXT, PRIVACY_TEXT, usd } from "../../views/messages";
 import { ask } from "../ask";
 import { actionTime, type BotContext, plural, requireSettings, todayOf } from "../context";
-import { answer, isSetupStep, isStep, ordinal, type Data, type Step } from "../conversation";
+import { answer, isRecurringStep, isSetupStep, isStep, ordinal, type Data, type Step } from "../conversation";
 import { applySuggestionKeyboard, categoryKeyboard, undoKeyboard } from "../keyboards";
-import { formatSavedReply } from "../../views/messages";
+import { formatRecurringAdded, formatSavedReply } from "../../views/messages";
+import type { Every } from "../../models";
 import type { Category, Currency } from "../../models";
 
 export function registerConversationController(bot: Bot<BotContext>): void {
@@ -65,6 +66,7 @@ export async function handleAnswer(ctx: BotContext, step: Step, data: Data, text
 	if (isSetupStep(step)) await finishSetup(ctx, result.data, today);
 	else if (step === "suggest:costs") await finishSuggest(ctx, result.data);
 	else if (step === "quick:amount") await finishQuick(ctx, result.data, today);
+	else if (isRecurringStep(step)) await finishRecurring(ctx, result.data, today);
 	else await finishPayday(ctx, result.data, today);
 }
 
@@ -107,6 +109,22 @@ async function finishQuick(ctx: BotContext, data: Data, today: string): Promise<
 		actionTime(ctx),
 	);
 	await ctx.reply(formatSavedReply(result.rows, result.snapshot), { reply_markup: undoKeyboard(result.batchId) });
+}
+
+async function finishRecurring(ctx: BotContext, data: Data, today: string): Promise<void> {
+	const added = await ctx.services.recurring.add({
+		description: String(data.description),
+		category: data.category as Category,
+		amount: Number(data.amount),
+		currency: data.currency as Currency,
+		every: data.every as Every,
+		day: Number(data.day),
+	});
+	if (!added) {
+		await ctx.reply("You already have 20 regular costs. Remove one with /recurring first.");
+		return;
+	}
+	await ctx.reply(formatRecurringAdded(added, today));
 }
 
 async function finishSuggest(ctx: BotContext, data: Data): Promise<void> {

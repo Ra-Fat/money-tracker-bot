@@ -6,6 +6,7 @@ import { createServices } from "../services";
 import { DeferToNextRun, type JobContext, type RunBudget } from "./job-context";
 import { nightlyJob } from "./nightly.job";
 import { paydayJob } from "./payday.job";
+import { recurringJob } from "./recurring.job";
 import { reminderJob } from "./reminder.job";
 import { dueJobs } from "./schedule";
 
@@ -13,6 +14,7 @@ const JOBS: Record<JobName, (ctx: JobContext) => Promise<void>> = {
 	reminder: reminderJob,
 	nightly: nightlyJob,
 	payday: paydayJob,
+	recurring: recurringJob,
 };
 
 export async function runScheduled(scheduledTime: number, env: Env): Promise<void> {

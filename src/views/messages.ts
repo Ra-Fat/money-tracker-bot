@@ -3,7 +3,8 @@ import { daysBetween } from "../domain/dates";
 import { LEVEL_EMOJI } from "../domain/money";
 import { everyLabel, type Suggestion } from "../domain/suggest";
 import { formatAmount, usd } from "../lib/format-money";
-import type { Category, Expense, NewExpense } from "../models";
+import { nextDueAfter, WEEKDAYS } from "../domain/recurring";
+import type { Category, Expense, NewExpense, Recurring } from "../models";
 import type { Snapshot } from "../services/ledger.service";
 
 export { formatAmount, usd };
@@ -34,6 +35,48 @@ export function formatStatus(s: Snapshot): string {
 
 export function formatSavedReply(expenses: NewExpense[], s: Snapshot): string {
 	return ["✅ Saved", ...expenses.map(formatExpenseLine), "", formatStatus(s)].join("\n");
+}
+
+export function formatRecurringLogged(expenses: NewExpense[], s: Snapshot): string {
+	return ["🔁 Paid today, logged for you:", ...expenses.map(formatExpenseLine), "", formatStatus(s)].join("\n");
+}
+
+function ordinalDay(n: number): string {
+	const teen = n % 100 >= 11 && n % 100 <= 13;
+	return `${n}${teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`;
+}
+
+export function everyText(r: Pick<Recurring, "every" | "day">): string {
+	return r.every === "week" ? `every ${WEEKDAYS[r.day]}` : `every month on the ${ordinalDay(r.day)}`;
+}
+
+export function formatRecurringLine(r: Recurring): string {
+	return `${CATEGORY_EMOJI[r.category]} ${r.description} — ${formatAmount(r.amount, r.currency)}, ${everyText(r)}`;
+}
+
+export function formatRecurringList(list: Recurring[]): string {
+	if (list.length === 0) {
+		return [
+			"🔁 Regular costs",
+			"",
+			"You have none yet. Add things you pay again and again, like internet or a phone plan, and I'll log them for you automatically on the day you pay.",
+		].join("\n");
+	}
+	return [
+		"🔁 Regular costs, logged for you automatically at 7:00 AM:",
+		"",
+		...list.map(formatRecurringLine),
+		"",
+		"They count for the month, not your daily limit. Tap 🗑 to remove one.",
+	].join("\n");
+}
+
+export function formatRecurringAdded(r: Recurring, today: string): string {
+	return [
+		`✅ Added: ${formatRecurringLine(r)}`,
+		`The first one will be logged on ${prettyDate(nextDueAfter(r, today))}.`,
+		"If you already paid today, log it as usual.",
+	].join("\n");
 }
 
 export function formatUndone(count: number, s: Snapshot): string {
@@ -67,6 +110,7 @@ export const HELP_TEXT = [
 	"/rate 4100 — change the riel rate",
 	"/suggest — suggest a savings goal and daily limit from your costs",
 	"/cancel — stop answering a question",
+	"/recurring — costs you pay regularly (internet, phone…), logged automatically",
 	"/clear — delete today's, this month's or all expenses",
 	"/export — download all your expenses as a spreadsheet (CSV)",
 	"/setup — answer the setup questions again",

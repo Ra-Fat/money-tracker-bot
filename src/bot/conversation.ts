@@ -1,7 +1,8 @@
 import { DEFAULT_RIEL_PER_DOLLAR } from "../config/constants";
 import { addDays, periodFor } from "../domain/dates";
 import { toUsdCents } from "../domain/money";
-import { CATEGORY_EMOJI } from "../domain/categories";
+import { CATEGORIES, CATEGORY_EMOJI, CATEGORY_LABEL_EN, guessCategory, isCategory } from "../domain/categories";
+import { WEEKDAYS } from "../domain/recurring";
 import { parseAmount, parseLine } from "../domain/parse";
 import { formatAmount } from "../lib/format-money";
 import type { Currency } from "../models";
@@ -78,7 +79,10 @@ export type Step =
 	| "payday:salary"
 	| "payday:goal"
 	| "suggest:costs"
-	| "quick:amount";
+	| "quick:amount"
+	| "recurring:what"
+	| "recurring:amount"
+	| "recurring:when";
 
 export type Data = Record<string, number | string>;
 
@@ -172,6 +176,24 @@ export function question(step: Step, data: Data, today: string): Question {
 			return { text: `${CATEGORY_EMOJI[data.category as keyof typeof CATEGORY_EMOJI]} ${data.label}: how much?
 ${hint} You can add a name too: noodles 8000r`, buttons };
 		}
+		case "recurring:what":
+			return {
+				text: "🔁 What do you pay regularly? Tap a category, or type a name (for example: internet, or internet 5).",
+				buttons: [...CATEGORIES.map((c): [string, string] => [`${CATEGORY_EMOJI[c]} ${CATEGORY_LABEL_EN[c]}`, `cat:${c}`]), ["Cancel", "cancel"]],
+			};
+		case "recurring:amount":
+			return { text: `How much do you pay for ${data.description} each time? For example: 5 or 20000r`, buttons: [["Cancel", "cancel"]] };
+		case "recurring:when": {
+			const amount = formatAmount(num(data, "amount"), data.currency as Currency);
+			return {
+				text: `How often do you pay ${amount} for ${data.description}? Tap one, or type a day of the month (1–31).`,
+				buttons: [
+					[`Every month, on the ${ordinal(num(data, "todayDay"))}`, "month"],
+					[`Every week, on ${WEEKDAYS[num(data, "todayWeekday")]}`, "week"],
+					["Cancel", "cancel"],
+				],
+			};
+		}
 		case "payday:salary":
 			return {
 				text: `💰 Payday! A new month starts today.\n\nWhat is your salary this month? Send an amount, or tap Same.`,
@@ -231,6 +253,35 @@ export function answer(step: Step, data: Data, text: string): AnswerResult {
 			if (!amount.ok) return { ok: false, error: "Please send an amount, for example 2 or 8000r, or tap Cancel." };
 			return { ok: true, data: { ...data, description: String(data.label), amount: amount.amount, currency: amount.currency }, next: null };
 		}
+		case "recurring:what": {
+			const trimmed = text.trim();
+			const picked = trimmed.startsWith("cat:") ? trimmed.slice(4) : "";
+			if (isCategory(picked)) {
+				return { ok: true, data: { ...data, category: picked, description: CATEGORY_LABEL_EN[picked] }, next: "recurring:amount" };
+			}
+			const line = parseLine(trimmed);
+			if (line.ok) {
+				const e = line.expense;
+				return { ok: true, data: { ...data, description: e.description, category: guessCategory(e.description), amount: e.amount, currency: e.currency }, next: "recurring:when" };
+			}
+			if (trimmed === "" || trimmed.length > 40 || /\d/.test(trimmed)) {
+				return { ok: false, error: "Please send a short name, for example: internet" };
+			}
+			return { ok: true, data: { ...data, description: trimmed, category: guessCategory(trimmed) }, next: "recurring:amount" };
+		}
+		case "recurring:amount": {
+			const amount = parseAmount(text);
+			if (!amount.ok) return { ok: false, error: "Please send an amount, for example 5 or 20000r." };
+			return { ok: true, data: { ...data, amount: amount.amount, currency: amount.currency }, next: "recurring:when" };
+		}
+		case "recurring:when": {
+			const word = text.trim().toLowerCase();
+			if (word === "month") return { ok: true, data: { ...data, every: "month", day: num(data, "todayDay") }, next: null };
+			if (word === "week") return { ok: true, data: { ...data, every: "week", day: num(data, "todayWeekday") }, next: null };
+			const day = Number(word);
+			if (/^\d{1,2}$/.test(word) && day >= 1 && day <= 31) return { ok: true, data: { ...data, every: "month", day }, next: null };
+			return { ok: false, error: "Tap a button, or send a day of the month from 1 to 31." };
+		}
 		case "payday:salary": {
 			if (isWord(text, SAME_WORDS)) {
 				return { ok: true, data: { ...data, salaryCents: num(data, "currentSalaryCents") }, next: "payday:goal" };
@@ -284,5 +335,12 @@ export function isStep(step: string): step is Step {
 		"payday:goal",
 		"suggest:costs",
 		"quick:amount",
+		"recurring:what",
+		"recurring:amount",
+		"recurring:when",
 	].includes(step);
+}
+
+export function isRecurringStep(step: string): boolean {
+	return step.startsWith("recurring:");
 }

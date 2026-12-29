@@ -472,3 +472,61 @@ describe("categories and quick buttons", () => {
 		expect(lastText()).toContain("☕ Drinks: $1.00 (25%)");
 	});
 });
+
+describe("recurring costs", () => {
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(DEC_26_NOON * 1000);
+	});
+
+	it("adds one with buttons, logs it on its day as a big expense, only once", async () => {
+		await setUp();
+		await send("/recurring");
+		expect(lastText()).toContain("You have none yet");
+		await tap("rec:add");
+		expect(lastText()).toContain("What do you pay regularly?");
+		await tap("conv:cat:bills");
+		expect(lastText()).toContain("How much do you pay for Bills each time?");
+		await send("5");
+		const when = [...sent].reverse().find((c) => c.method === "sendMessage")!;
+		expect(when.body.reply_markup.inline_keyboard.flat().map((b: any) => b.text)).toEqual(["Every month, on the 26th", "Every week, on Saturday", "Cancel"]);
+		await tap("conv:month");
+		expect(lastText()).toContain("✅ Added: 📱 Bills — $5.00, every month on the 26th");
+		expect(lastText()).toContain("The first one will be logged on Tue, Jan 26");
+		expect(await db.recurring.list()).toMatchObject([{ description: "Bills", category: "bills", amount: 500, currency: "USD", every: "month", day: 26 }]);
+
+		sent = [];
+		await runScheduled(Date.parse("2027-01-26T00:00:00Z"), env);
+		await runScheduled(Date.parse("2027-01-26T00:01:00Z"), env);
+		const logged = await db.expenses.listOn("2027-01-26");
+		expect(logged).toMatchObject([{ description: "Bills", usdCents: 500, isBig: true, category: "bills" }]);
+		const messages = sent.filter((c) => c.method === "sendMessage");
+		expect(messages).toHaveLength(1);
+		expect(messages[0]!.body.text).toContain("🔁 Paid today, logged for you:");
+
+		await runScheduled(Date.parse("2027-01-27T00:00:00Z"), env);
+		expect(await db.expenses.listOn("2027-01-27")).toEqual([]);
+	});
+
+	it("typing a name and amount skips a question; a weekly one; 🗑 removes it", async () => {
+		await setUp();
+		await tap("rec:add");
+		await send("internet 20000r");
+		expect(lastText()).toContain("How often do you pay 20,000៛ for internet?");
+		await tap("conv:week");
+		const [r] = await db.recurring.list();
+		expect(r).toMatchObject({ description: "internet", category: "bills", amount: 20000, currency: "KHR", every: "week", day: 6 });
+		await tap(`rec:del:${r!.id}`);
+		expect(await db.recurring.list()).toEqual([]);
+		expect(lastText()).toContain("You have none yet");
+	});
+
+	it("is deleted with /clear → Everything", async () => {
+		await setUp();
+		await tap("rec:add");
+		await send("internet 5");
+		await tap("conv:month");
+		await tap("clear!:reset");
+		expect(await db.recurring.list()).toEqual([]);
+	});
+});

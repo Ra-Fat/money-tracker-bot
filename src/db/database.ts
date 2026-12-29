@@ -2,6 +2,7 @@ import { ConversationRepository } from "./repositories/conversation.repository";
 import { ExpenseRepository } from "./repositories/expense.repository";
 import { MonthRepository } from "./repositories/month.repository";
 import { NoSpendRepository } from "./repositories/no-spend.repository";
+import { RecurringRepository } from "./repositories/recurring.repository";
 import { SettingsRepository } from "./repositories/settings.repository";
 
 export class Database {
@@ -10,6 +11,7 @@ export class Database {
 	readonly expenses: ExpenseRepository;
 	readonly noSpend: NoSpendRepository;
 	readonly conversation: ConversationRepository;
+	readonly recurring: RecurringRepository;
 
 	constructor(
 		private readonly d1: D1Database,
@@ -20,6 +22,7 @@ export class Database {
 		this.expenses = new ExpenseRepository(d1, userId);
 		this.noSpend = new NoSpendRepository(d1, userId);
 		this.conversation = new ConversationRepository(d1, userId);
+		this.recurring = new RecurringRepository(d1, userId);
 	}
 
 	async transaction(statements: D1PreparedStatement[]): Promise<D1Result[]> {
@@ -33,6 +36,7 @@ export class Database {
 			this.months.deleteAllStatement(),
 			this.settings.deleteStatement(),
 			this.conversation.clearStatement(),
+			this.recurring.deleteAllStatement(),
 		]);
 	}
 }

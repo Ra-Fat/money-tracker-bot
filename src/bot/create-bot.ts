@@ -3,6 +3,7 @@ import type { BotContext } from "./context";
 import { registerConversationController } from "./controllers/conversation.controller";
 import { registerExpenseController } from "./controllers/expense.controller";
 import { registerHistoryController } from "./controllers/history.controller";
+import { registerRecurringController } from "./controllers/recurring.controller";
 import { registerReportController } from "./controllers/report.controller";
 import { registerSettingsController } from "./controllers/settings.controller";
 import { registerSuggestController } from "./controllers/suggest.controller";
@@ -22,6 +23,7 @@ export function createBot(env: Env): Bot<BotContext> {
 	registerSettingsController(bot);
 	registerReportController(bot);
 	registerHistoryController(bot);
+	registerRecurringController(bot);
 	registerExpenseController(bot);
 
 	bot.on("message", (ctx) => ctx.reply("Please send text, for example: lunch 8000r"));
